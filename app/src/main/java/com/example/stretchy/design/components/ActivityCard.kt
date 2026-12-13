@@ -69,11 +69,11 @@ fun ActivityCard(
                                 }
                             }
                         }
-                        IconButton(onClick = onEdit) {
-                            Icon(Icons.Default.Edit, "Edit", Modifier.size(18.dp))
+                        IconButton(onClick = onEdit, modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
+                            Icon(Icons.Default.Edit, "Edit", Modifier.size(15.dp))
                         }
-                        IconButton(onClick = onCopy) {
-                            Icon(Icons.Default.ContentCopy, "Copy", Modifier.size(18.dp))
+                        IconButton(onClick = onCopy, modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
+                            Icon(Icons.Default.ContentCopy, "Copy", Modifier.size(15.dp))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

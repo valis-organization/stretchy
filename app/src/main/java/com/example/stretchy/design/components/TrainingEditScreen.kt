@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.example.stretchy.ui.screen.ExerciseWidget
 import com.example.stretchy.ui.screen.ExerciseBreakPanel
 import com.example.stretchy.ui.screen.ExerciseWidgetState
@@ -47,12 +48,23 @@ fun TrainingEditScreen(
     onSave: () -> Unit = {},
     canSave: Boolean = true,
     isEditing: Boolean = false,
-    isSaving: Boolean = false
+    isSaving: Boolean = false,
+    minimumExercisesMessage: String = "Add at least two exercises to save this workout."
 ) {
     val exerciseCount = exercises.size
     val breakCount = exercises.dropLast(1).count { it.breakTimeSeconds != null }
 
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showMinimumMessage = exerciseCount < 2 && !isSaving
+    val saveEnabled = canSave && exerciseCount >= 2 && !isSaving
+
     Scaffold(
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar { Text(data.visuals.message) }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { EditableName(trainingName, "Training name", onTrainingNameEdit, enabled = !isSaving) },
@@ -68,12 +80,18 @@ fun TrainingEditScreen(
                 },
                 actions = {
                     TextButton(
-                        onClick = onSave,
-                        enabled = canSave
+                        onClick = {
+                            if (saveEnabled) onSave()
+                            else scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                snackbar.showSnackbar(minimumExercisesMessage, duration = SnackbarDuration.Short)
+                            }
+                        },
+                        enabled = saveEnabled || showMinimumMessage
                     ) {
                         Text(
                             text = if (isEditing) "Save" else "Create",
-                            color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (saveEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -104,7 +122,7 @@ fun TrainingEditScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Exercise Summary
             item {

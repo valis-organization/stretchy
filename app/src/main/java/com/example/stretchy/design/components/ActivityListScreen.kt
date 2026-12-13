@@ -222,6 +222,17 @@ fun ActivityListContent(
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
+                    Spacer(Modifier.weight(1f))
+                    if (trainingType == TrainingType.STRETCH) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Whatshot, "Stretch streak in days",
+                                tint = MaterialTheme.colorScheme.primary)
+                            Text(stretchStreak.toString(), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
                     Menu(
                         onRequestExportPermission = onExportClick,
                         onRequestImportPermission = onImportClick,
@@ -236,39 +247,21 @@ fun ActivityListContent(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    if (trainingType == TrainingType.STRETCH) {
-                        item {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Whatshot, "Stretch streak in days",
-                                    tint = MaterialTheme.colorScheme.primary)
-                                Text(stretchStreak.toString(), style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                    }
-                    if (mostUsed.isNotEmpty()) item {
+                    val featured = mostUsed.distinctBy { it.id }
+                    val featuredIds = featured.mapTo(mutableSetOf()) { it.id }
+                    val remaining = activities.filterNot { it.id in featuredIds }
+                    if (featured.isNotEmpty()) item {
                         SectionHeader("Most Used", trainingType)
-                        mostUsed.forEach { item ->
-                            TextButton(onClick = { onActivityClick(item) }) {
-                                Text(item.title)
-                            }
+                    }
+                    val routines = featured + remaining
+                    itemsIndexed(routines, key = { _, item -> item.id }) { index, item ->
+                        if (index == featured.size) {
+                            SectionHeader(
+                                if (trainingType == TrainingType.STRETCH) "Stretchings" else "Trainings",
+                                trainingType
+                            )
+                            Spacer(Modifier.size(16.dp))
                         }
-                    }
-
-                    // All Trainings/Stretches Section
-                    item {
-                        SectionHeader(
-                            title = when (trainingType) {
-                                TrainingType.STRETCH -> "All Stretchings"
-                                TrainingType.BODYWEIGHT -> "All Trainings"
-                            },
-                            trainingType = trainingType
-                        )
-                    }
-
-                    itemsIndexed(activities, key = { _, item -> item.id }) { index, item ->
                         ActivityCard(
                             title = item.title.ifBlank { "Training name" },
                             setsCount = item.sets,

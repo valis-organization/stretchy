@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.stretchy.common.convertSecondsToMinutes
 import com.example.stretchy.database.entity.TrainingCompletion
 import com.example.stretchy.features.history.civilDate
 import com.example.stretchy.features.history.dateKey
@@ -60,68 +61,72 @@ fun MetaTrainingBottomBarScreen(history: List<TrainingCompletion>, today: String
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { changeMonth(-1) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month")
-                }
-                Text(monthTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { changeMonth(1) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
-                }
-            }
-            Row(Modifier.fillMaxWidth()) {
-                repeat(7) { index ->
-                    Text(
-                        weekdays[(firstDayOfWeek - 1 + index) % 7 + 1],
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1
-                    )
-                }
-            }
-            dates.chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    repeat(7) { index ->
-                        val date = week.getOrNull(index)
-                        if (date == null) Spacer(Modifier.weight(1f))
-                        else {
-                            val key = date.dateKey()
-                            val hasCompletion = key in completions
-                            val isSelected = selectedDate == key
-                            val primary = MaterialTheme.colorScheme.primary
-                            val foreground = if (isSelected) MaterialTheme.colorScheme.onPrimary else primary
-                            val description = dayFormat.format(date.time) + when {
-                                hasCompletion -> ", training completed"
-                                else -> ""
-                            }
-                            Column(
-                                Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
-                                    .then(if (isSelected) Modifier.background(primary) else Modifier)
-                                    .clickable { selectedDate = key }
-                                    .semantics {
-                                        contentDescription = description
-                                        selected = isSelected
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    date.get(Calendar.DAY_OF_MONTH).toString(),
-                                    color = if (isSelected || key == today) foreground else MaterialTheme.colorScheme.onBackground
-                                )
-                                Box(Modifier.size(5.dp).background(
-                                    if (hasCompletion) foreground else androidx.compose.ui.graphics.Color.Transparent,
-                                    CircleShape
-                                ))
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { changeMonth(-1) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month")
+                        }
+                        Text(monthTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        IconButton(onClick = { changeMonth(1) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        repeat(7) { index ->
+                            Text(
+                                weekdays[(firstDayOfWeek - 1 + index) % 7 + 1],
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    dates.chunked(7).forEach { week ->
+                        Row(Modifier.fillMaxWidth()) {
+                            repeat(7) { index ->
+                                val date = week.getOrNull(index)
+                                if (date == null) Spacer(Modifier.weight(1f))
+                                else {
+                                    val key = date.dateKey()
+                                    val hasCompletion = key in completions
+                                    val isSelected = selectedDate == key
+                                    val primary = MaterialTheme.colorScheme.primary
+                                    val foreground = if (isSelected) MaterialTheme.colorScheme.onPrimary else primary
+                                    val description = dayFormat.format(date.time) + when {
+                                        hasCompletion -> ", training completed"
+                                        else -> ""
+                                    }
+                                    Column(
+                                        Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
+                                            .then(if (isSelected) Modifier.background(primary) else Modifier)
+                                            .clickable { selectedDate = key }
+                                            .semantics {
+                                                contentDescription = description
+                                                selected = isSelected
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            date.get(Calendar.DAY_OF_MONTH).toString(),
+                                            color = if (isSelected || key == today) foreground else MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Box(Modifier.size(5.dp).background(
+                                            if (hasCompletion) foreground else androidx.compose.ui.graphics.Color.Transparent,
+                                            CircleShape
+                                        ))
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
             Text(
-                dayFormat.format(civilDate(selectedDate).time),
+                "Exercise history",
                 Modifier.padding(top = 20.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.titleMedium
             )
@@ -135,6 +140,9 @@ fun MetaTrainingBottomBarScreen(history: List<TrainingCompletion>, today: String
             }.format(Date(completion.completedAtMillis))
             ListItem(
                 headlineContent = { Text(completion.trainingName) },
+                supportingContent = completion.elapsedMillis?.let { duration ->
+                    { Text(convertSecondsToMinutes(duration / 1000)) }
+                },
                 trailingContent = { Text(time) }
             )
         }

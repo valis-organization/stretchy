@@ -17,7 +17,7 @@ import com.example.stretchy.database.entity.WorkoutEntity
 
 @Database(
     entities = [TrainingEntity::class, TrainingStepEntity::class, WorkoutEntity::class, TrainingCompletion::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(TrainingTypeConverter::class, WorkoutTypeConverter::class)
@@ -41,6 +41,12 @@ abstract class AppDatabase : RoomDatabase() {
                         zoneId TEXT NOT NULL
                     )
                 """.trimIndent())
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE training_completion ADD COLUMN elapsedMillis INTEGER")
             }
         }
 

@@ -12,5 +12,6 @@ data class TrainingCompletion(
     val trainingType: TrainingType,
     val completedAtMillis: Long,
     val localDate: String,
-    val zoneId: String
+    val zoneId: String,
+    val elapsedMillis: Long? = null
 )

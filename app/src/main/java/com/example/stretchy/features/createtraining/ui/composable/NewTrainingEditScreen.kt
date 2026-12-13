@@ -1,6 +1,7 @@
 package com.example.stretchy.features.createtraining.ui.composable
 
 import androidx.activity.compose.BackHandler
+import com.example.stretchy.database.data.TrainingType
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,6 +86,11 @@ fun NewTrainingEditScreen(
                     }
                 },
                 onDeleteExercise = { deletingExerciseKey = it },
+                minimumExercisesMessage = if (state.trainingType == TrainingType.STRETCH) {
+                    "Add at least two exercises to save this stretching routine."
+                } else {
+                    "Add at least two exercises to save this workout."
+                },
                 onSave = { viewModel.saveTraining(finished = true) },
                 canSave = state.saveButtonCanBeClicked && !state.isSaving,
                 isEditing = state.editingTraining,

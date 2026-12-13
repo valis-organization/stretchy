@@ -56,7 +56,17 @@ class ExecuteTrainingViewModel internal constructor(
     private var countdown: Job? = null
     private var deadline = 0L
     private var cuePlayed = false
-    private val openedAt = now()
+    private var activeSince: Long? = null
+    private var elapsedMillis = 0L
+
+    private fun resumeMeasurement() {
+        if (activeSince == null) activeSince = now()
+    }
+
+    private fun pauseMeasurement() {
+        activeSince?.let { elapsedMillis += (now() - it).coerceAtLeast(0) }
+        activeSince = null
+    }
 
     init {
         viewModelScope.launch {
@@ -83,12 +93,18 @@ class ExecuteTrainingViewModel internal constructor(
     fun tapClock() {
         val active = state.value as? ExecuteTrainingUiState.Active ?: return
         when {
-            !active.timed -> advance()
+            !active.timed -> {
+                resumeMeasurement()
+                advance()
+            }
             active.running -> {
                 countdown?.cancel()
                 val remaining = (deadline - now()).coerceAtLeast(0)
                 if (remaining == 0L) advance()
-                else state.value = active.copy(remainingMs = remaining, running = false)
+                else {
+                    pauseMeasurement()
+                    state.value = active.copy(remainingMs = remaining, running = false)
+                }
             }
             else -> startCountdown(active)
         }
@@ -120,10 +136,13 @@ class ExecuteTrainingViewModel internal constructor(
         state.value = active
         val announcement = if (active.isBreak) active.nextExerciseName else activity.name
         announcement?.let { sounds.trySend(SoundEvent.ReadExerciseNameEvent(it)) }
+        // An untimed exercise starts as soon as it is shown.
+        if (!active.timed) resumeMeasurement()
         if (start && active.timed) startCountdown(active)
     }
 
     private fun startCountdown(active: ExecuteTrainingUiState.Active) {
+        resumeMeasurement()
         val running = active.copy(running = true)
         state.value = running
         deadline = now() + active.remainingMs
@@ -148,14 +167,15 @@ class ExecuteTrainingViewModel internal constructor(
             enterStep(index + 1, start = true)
         } else {
             countdown?.cancel()
+            pauseMeasurement()
             val completedAt = wallTime()
             val zone = TimeZone.getDefault()
             pendingCompletion = TrainingCompletion(
                 playbackId, trainingId, trainingName, trainingType,
-                completedAt, localDate(completedAt, zone), zone.id
+                completedAt, localDate(completedAt, zone), zone.id, elapsedMillis
             )
             pendingSummary = ExecuteTrainingUiState.Completed(
-                convertSecondsToMinutes((now() - openedAt) / 1000),
+                convertSecondsToMinutes(elapsedMillis / 1000),
                 exercises.size
             )
             saveCompletion()

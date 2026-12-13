@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -57,48 +58,48 @@ private fun TimeSelectionWidget(
     isTimeless: Boolean = false,
     onTimelessToggle: (() -> Unit)? = null,
     enabled: Boolean = true,
-    leading: @Composable () -> Unit = {}
+    trailing: @Composable () -> Unit = {}
 ) {
     Column(modifier = modifier) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            leading()
-            availableTimes.forEach { time ->
-                TimeButton(
-                    isSelected = if (showTimelessOption) {
-                        time == selectedTime.toInt() && !isTimeless
-                    } else {
-                        time == selectedTime.toInt()
-                    },
-                    onClick = {
-                        onTimeSelected(time)
-                    },
-                    modifier = Modifier
-                        .height(24.dp)
-                        .defaultMinSize(minWidth = 36.dp),
-                    time = time,
-                    enabled = enabled
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                availableTimes.forEach { time ->
+                    TimeButton(
+                        isSelected = if (showTimelessOption) {
+                            time == selectedTime.toInt() && !isTimeless
+                        } else {
+                            time == selectedTime.toInt()
+                        },
+                        onClick = {
+                            onTimeSelected(time)
+                        },
+                        modifier = Modifier
+                            .height(24.dp)
+                            .defaultMinSize(minWidth = 36.dp),
+                        time = time,
+                        enabled = enabled
+                    )
+                }
 
-            // Show timeless button only for exercise time (not break time)
-            if (showTimelessOption && onTimelessToggle != null) {
-                TimeButton(
-                    isSelected = isTimeless,
-                    onClick = onTimelessToggle,
-                    modifier = Modifier
-                        .height(24.dp)
-                        .defaultMinSize(minWidth = 36.dp),
-                    isIcon = true,
-                    enabled = enabled
-                )
+                // Show timeless button only for exercise time (not break time)
+                if (showTimelessOption && onTimelessToggle != null) {
+                    TimeButton(
+                        isSelected = isTimeless,
+                        onClick = onTimelessToggle,
+                        modifier = Modifier
+                            .height(24.dp)
+                            .defaultMinSize(minWidth = 36.dp),
+                        isIcon = true,
+                        enabled = enabled
+                    )
+                }
             }
+            trailing()
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
 
         // Only show slider if not timeless (for exercise) or always show (for break)
         if (!showTimelessOption || !isTimeless) {
@@ -108,7 +109,7 @@ private fun TimeSelectionWidget(
                     enabled = enabled,
                     onValueChange = onCustomTimeChanged,
                     valueRange = 1f..120f,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(32.dp),
                     colors = SliderDefaults.colors(
                         thumbColor = accentColor,
                         activeTrackColor = accentColor,
@@ -118,7 +119,7 @@ private fun TimeSelectionWidget(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(2.dp))
     }
 }
 
@@ -136,8 +137,8 @@ fun ExerciseWidget(
         Card(
             modifier = cardModifier,
             shape = shape,
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             Column(
                 Modifier.animateContentSize().padding(horizontal = 10.dp)
@@ -206,7 +207,7 @@ fun ExerciseWidget(
         }
     }
     if (onDelete == null) card(modifier)
-    else SwipeToDelete(shape, "Delete exercise", onDelete, modifier, enabled, card)
+    else SwipeToDelete(shape, "Delete exercise", onDelete, modifier.shadow(3.dp, shape), enabled, card)
 }
 
 @Composable
@@ -221,7 +222,7 @@ internal fun ExerciseBreakPanel(
         Modifier.fillMaxWidth().animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        if (!state.isBreakExpanded) Row(
             Modifier.clickable(enabled = enabled, onClickLabel = "Break settings", role = Role.Button) {
                 onStateChange(state.copy(isBreakExpanded = !state.isBreakExpanded))
             }.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -246,11 +247,18 @@ internal fun ExerciseBreakPanel(
                 onCustomTimeChanged = { onStateChange(state.copy(breakTimeSeconds = it.toInt())) },
                 accentColor = blue,
                 enabled = enabled,
-                leading = {
+                trailing = {
                     Box(Modifier.clickable(enabled = enabled, role = Role.Button) {
                         onStateChange(state.copy(breakTimeSeconds = null))
                     }.padding(horizontal = 6.dp, vertical = 3.dp)) {
                         BreakCup(true, blue, "Remove break")
+                    }
+                    IconButton(
+                        onClick = { onStateChange(state.copy(isBreakExpanded = false)) },
+                        enabled = enabled,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.AccessTime, "Close break settings", Modifier.size(16.dp))
                     }
                 }
             )

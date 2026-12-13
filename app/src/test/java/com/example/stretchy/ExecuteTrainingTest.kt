@@ -51,6 +51,8 @@ class ExecuteTrainingTest {
             model.tapClock()
             assertSame(completed, model.uiState.value)
             val record = completions.single()
+            assertEquals(3000L, record.elapsedMillis)
+            assertEquals("0 m 3s", completed.elapsedTime)
             assertEquals(1L, record.trainingId)
             assertEquals("Routine", record.trainingName)
             assertEquals(TrainingType.BODYWEIGHT, record.trainingType)
@@ -108,7 +110,10 @@ class ExecuteTrainingTest {
 
             val first = open()
             runCurrent()
+            first.tapClock()
+            delay(300)
             first.nextExercise()
+            delay(400)
             first.nextExercise()
             advanceUntilIdle()
             assertSame(ExecuteTrainingUiState.CompletionSaveError, first.uiState.value)
@@ -119,6 +124,7 @@ class ExecuteTrainingTest {
             advanceUntilIdle()
             assertTrue(first.uiState.value is ExecuteTrainingUiState.Completed)
             assertEquals(attempts[0], attempts[1])
+            assertEquals(1700L, attempts[0].elapsedMillis)
             assertEquals(2, attempts.size)
 
             val second = open()
