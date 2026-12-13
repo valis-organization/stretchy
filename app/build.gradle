@@ -37,11 +37,6 @@ android {
         buildConfig = true
     }
 
-    composeOptions {
-        // Use a compiler extension version known to exist in google() and compatible with current libs
-        kotlinCompilerExtensionVersion = "1.5.15"
-    }
-
     packagingOptions { resources { excludes += '/META-INF/{AL2.0,LGPL2.1}' } }
 
     namespace = 'com.example.stretchy'

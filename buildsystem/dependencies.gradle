@@ -1,7 +1,7 @@
 ext {
-    ktxVersion = "1.7.0"
-    appCompatVersion = "1.5.0"
-    materialVersion = "1.6.1"
+    ktxVersion = "1.17.0"
+    appCompatVersion = "1.7.1"
+    materialVersion = "1.13.0"
 
     coreLibraries = [
             "androidx.core:core-ktx:$ktxVersion",
@@ -19,9 +19,9 @@ ext {
 
     // Compose BOM (single source of truth for library versions)
     composeBom = "androidx.compose:compose-bom:2025.10.01"
-    composeNavVersion = "2.5.1"
+    composeNavVersion = "2.9.5"
     // Use a more recent activity-compose that is compatible with Compose 1.9.x
-    activityComposeVersion = '1.6.1'
+    activityComposeVersion = '1.11.0'
 
     // Compose artifacts - fully-qualified coordinates; versions are provided by the BOM
     jetpackCompose = [
@@ -47,13 +47,13 @@ ext {
             "androidx.compose.ui:ui-test-manifest",
     ]
 
-    coroutinesVersion = "1.6.4"
+    coroutinesVersion = "1.10.2"
     coroutines = [
             "org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion",
             "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
     ]
 
-    coroutinesRunTimeVersion = "2.5.1"
+    coroutinesRunTimeVersion = "2.9.4"
     coroutinesRunTime = [
             "androidx.lifecycle:lifecycle-viewmodel-ktx:$coroutinesRunTimeVersion",
             "androidx.lifecycle:lifecycle-runtime-ktx:$coroutinesRunTimeVersion",
@@ -72,7 +72,7 @@ ext {
             "androidx.hilt:hilt-navigation-compose:1.1.0"
     ]
 
-    roomVersion = "2.4.3"
+    roomVersion = "2.8.4"
     room = [
             "androidx.room:room-runtime:$roomVersion"
     ]
@@ -80,7 +80,7 @@ ext {
             "androidx.room:room-compiler:$roomVersion"
     ]
 
-    gsonVersion = "2.10"
+    gsonVersion = "2.13.2"
     gson = [
             "com.google.code.gson:gson:$gsonVersion"
     ]
