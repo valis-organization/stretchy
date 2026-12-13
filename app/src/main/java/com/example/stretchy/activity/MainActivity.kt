@@ -1,45 +1,69 @@
 package com.example.stretchy.activity
-
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.core.app.ActivityCompat
-import com.example.stretchy.activity.di.ActivityComponent
-import com.example.stretchy.navigation.BottomNavigationBar
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
+import com.example.stretchy.features.executetraining.sound.SoundPlayer
+import com.example.stretchy.ui.navigation.MainNavigation
+import com.example.stretchy.ui.OutsideTextTapHandler
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import com.example.stretchy.navigation.BottomNavScreen
+import com.example.stretchy.Screen
+import androidx.compose.ui.res.painterResource
+import com.example.stretchy.R
 
-
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private lateinit var activityComponent: ActivityComponent
+
+    @Inject
+    lateinit var soundPlayer: SoundPlayer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        activityComponent = ActivityComponent.create(this)
-        setContent {
-            BottomNavigationBar(activityComponent, grantPermissions = { grantPermissions(it) })
-        }
-    }
 
-    private fun grantPermissions(permission: String) {
-        if (SDK_INT >= Build.VERSION_CODES.R) {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-            intent.data = Uri.parse("package:" + applicationContext.packageName)
-            startActivity(intent)
-        } else {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(
-                    permission
+        // Enable edge-to-edge and make status bar transparent
+        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        setContent {
+            // Make status bar transparent
+            SideEffect {
+                window.statusBarColor = Color.Transparent.toArgb()
+                window.navigationBarColor = Color.Transparent.toArgb()
+            }
+
+            // Remember permission manager & compose state
+
+            val screens = listOf(
+                BottomNavScreen(
+                    route = Screen.StretchingListScreen.route,
+                    icon = painterResource(id = R.drawable.ic_stretching),
+                    labelRes = R.string.stretching
                 ),
-                100
+                BottomNavScreen(
+                    route = Screen.TrainingListScreen.route,
+                    icon = painterResource(id = R.drawable.ic_training),
+                    labelRes = R.string.training
+                ),
+                BottomNavScreen(
+                    route = Screen.MetaTrainingScreen.route,
+                    icon = painterResource(id = R.drawable.ic_meta_training),
+                    labelRes = R.string.meta_training
+                )
             )
+
+            OutsideTextTapHandler {
+                MainNavigation(
+                    soundPlayer = soundPlayer,
+                    screens = screens,
+                    activity = this
+                )
+            }
         }
     }
 }
-
-
-

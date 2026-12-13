@@ -10,7 +10,7 @@ import com.example.stretchy.R
 import com.example.stretchy.features.executetraining.sound.data.SoundTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.*
@@ -28,6 +28,8 @@ class SoundPlayer(
     override val soundPlaybackState: MutableSharedFlow<SoundPlaybackState> =
         MutableSharedFlow(replay = 0)
     private val soundTypeList = mutableListOf<SoundType>()
+
+    private var speechJob: Job? = null
 
     init {
         textToSpeech = TextToSpeech(context) { status ->
@@ -68,14 +70,12 @@ class SoundPlayer(
                         }
                     })
 
-                    GlobalScope.launch {
-                        isInitializedFlow.emit(true)
-                    }
-                    CoroutineScope(Dispatchers.IO).launch {
+                    isInitializedFlow.value = true
+                    CoroutineScope(Dispatchers.Main).launch {
                         soundPlaybackState.collect {
                             Log.e("asd",it.toString())
                             if (it is SoundPlaybackState.Done) {
-                                soundTypeList.removeAt(0)
+                                soundTypeList.removeFirstOrNull()
                                 playNextQueuedSound()
                             }
                         }
@@ -97,14 +97,15 @@ class SoundPlayer(
             is SoundType.Speech -> {
                 if (soundTypeList.getOrNull(0) is SoundType.Speech) {
                     soundTypeList.removeAt(0)
+                    speechJob?.cancel()
                     textToSpeech.stop()
                 } else if (soundTypeList.getOrNull(0) == SoundType.Sound(SoundTrack.EXERCISE_ENDING)) {
                     soundTypeList.removeAt(0)
-                    stopSound()
+                    releasePlayers()
                 }
                 soundTypeList.add(SoundType.Speech(sound.text))
                 if (soundTypeList.size == 1) {
-                    CoroutineScope(Dispatchers.IO).launch {
+                    speechJob = CoroutineScope(Dispatchers.Main).launch {
                         sound.text?.let { say(it) }
                     }
                 }
@@ -114,17 +115,18 @@ class SoundPlayer(
     }
 
     fun stopSound() {
+        speechJob?.cancel()
+        textToSpeech.stop()
+        soundTypeList.clear()
+        releasePlayers()
+    }
+
+    private fun releasePlayers() {
         for (player in players) {
-            if (player.isPlaying) {
-                player.stop()
-                player.reset()
-                player.release()
-            }
+            player.release()
         }
         players.clear()
     }
-
-
     private suspend fun say(text: String) {
         isInitializedFlow
             .filter { it }
@@ -174,7 +176,7 @@ class SoundPlayer(
                 playSound(sound.soundTrack)
             }
             is SoundType.Speech -> {
-                CoroutineScope(Dispatchers.IO).launch {
+                speechJob = CoroutineScope(Dispatchers.Main).launch {
                     sound.text?.let { say(it) }
                 }
             }

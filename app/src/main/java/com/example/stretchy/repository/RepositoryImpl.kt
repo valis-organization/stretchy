@@ -1,120 +1,132 @@
 package com.example.stretchy.repository
 
 import com.example.stretchy.database.AppDatabase
-import com.example.stretchy.database.entity.ActivityEntity
-import com.example.stretchy.database.entity.TrainingActivityEntity
+import com.example.stretchy.database.data.ActivityType
+import com.example.stretchy.database.data.WorkoutType
 import com.example.stretchy.database.entity.TrainingEntity
-import com.example.stretchy.database.entity.TrainingWithActivitiesEntity
+import com.example.stretchy.database.entity.TrainingStepEntity
+import com.example.stretchy.database.entity.WorkoutEntity
+import java.util.concurrent.Callable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class RepositoryImpl(private val db: AppDatabase) : Repository {
+    private val trainings = db.trainingDao()
+    private val workouts = db.workoutDao()
+
     override suspend fun addTrainingWithActivities(training: TrainingWithActivity) {
-        withContext(Dispatchers.IO) {
-            val tId = generateTrainingId()
-            addTrainingWithActivitiesToDb(training.activities, tId)
-            with(training) {
-                db.trainingDao().add(TrainingEntity(tId, name, trainingType, finished))
-            }
-        }
+        transaction { insertRoutine(training) }
     }
 
-    override suspend fun editTrainingWithActivities(
-        trainingId: Long,
-        editedTraining: TrainingWithActivity
-    ) {
-        withContext(Dispatchers.IO) {
-            deleteActivitiesFromTraining(
-                getTrainingWithActivitiesById(trainingId).activities,
-                trainingId
-            )
-            addTrainingWithActivitiesToDb(editedTraining.activities, trainingId)
-            with(editedTraining) {
-                db.trainingDao().update(TrainingEntity(trainingId, name, trainingType, finished))
-            }
-        }
+    private fun insertRoutine(training: TrainingWithActivity) {
+        require(!training.finished || training.activities.isNotEmpty())
+        val id = maxOf(
+            trainings.maxId() ?: -1L,
+            db.trainingCompletionDao().maxTrainingId() ?: -1L
+        ) + 1
+        trainings.add(training.toEntity(id))
+        trainings.addSteps(training.toSteps(id))
+    }
+
+    override suspend fun editTrainingWithActivities(trainingId: Long, editedTraining: TrainingWithActivity) {
+        transaction { replaceRoutine(trainingId, editedTraining) }
+    }
+
+    private fun replaceRoutine(trainingId: Long, editedTraining: TrainingWithActivity) {
+        require(!editedTraining.finished || editedTraining.activities.isNotEmpty())
+        requireNotNull(trainings.getById(trainingId)) { "Training $trainingId not found" }
+        val previousWorkouts = trainings.workoutIds(trainingId).distinct()
+        val steps = editedTraining.toSteps(trainingId)
+        trainings.update(editedTraining.toEntity(trainingId))
+        trainings.deleteSteps(trainingId)
+        trainings.addSteps(steps)
+        workouts.deleteUnused(previousWorkouts)
     }
 
     override suspend fun deleteTrainingById(trainingId: Long) {
-        withContext(Dispatchers.IO) {
-            val training = getTrainingWithActivitiesById(trainingId)
-            deleteActivitiesFromTraining(training.activities, trainingId)
-            db.trainingDao().deleteById(trainingId = trainingId)
+        transaction {
+            val previousWorkouts = trainings.workoutIds(trainingId).distinct()
+            trainings.deleteById(trainingId)
+            workouts.deleteUnused(previousWorkouts)
         }
     }
+
+    internal suspend fun applyImport(
+        copies: List<TrainingWithActivity>,
+        replacements: List<RoutineReplacement>,
+        replaceAll: List<TrainingWithActivity>?
+    ) = transaction {
+        if (replaceAll != null) {
+            require(copies.isNotEmpty()) { "The file contains no routines." }
+            check(trainings.getAll().map { it.toRoutine() }.associateBy { it.id }.let { current ->
+                current.size == replaceAll.size && replaceAll.all { current[it.id]?.matches(it) == true }
+            }) { "Local routines changed. Close the preview and open the file again." }
+            val previousWorkouts = replaceAll.flatMap { trainings.workoutIds(it.id) }.distinct()
+            copies.forEach(::insertRoutine)
+            replaceAll.forEach { trainings.deleteById(it.id) }
+            workouts.deleteUnused(previousWorkouts)
+        } else {
+            require(replacements.map { it.expected.id }.distinct().size == replacements.size)
+            replacements.forEach { replacement ->
+                val expected = replacement.expected
+                check(trainings.getById(expected.id)?.toRoutine()?.matches(expected) == true) {
+                    "Routine '${expected.name}' changed. Close the preview and open the file again."
+                }
+                require(expected.trainingType == replacement.imported.trainingType)
+                replaceRoutine(expected.id, replacement.imported)
+            }
+            copies.forEach(::insertRoutine)
+        }
+    }
+
+    private fun TrainingWithActivity.matches(other: TrainingWithActivity): Boolean =
+        name == other.name && trainingType == other.trainingType &&
+            finished == other.finished && activities == other.activities
 
     override suspend fun getTrainingsWithActivities(): List<TrainingWithActivity> =
-        withContext(Dispatchers.IO) {
-            db.trainingWithActivitiesDao().getTrainings().map { training ->
-                training.mapToTrainingWithActivity()
-            }
-        }
+        transaction { trainings.getAll().map { it.toRoutine() } }
 
     override suspend fun getTrainingWithActivitiesById(id: Long): TrainingWithActivity =
-        withContext(Dispatchers.IO) {
-            val training = db.trainingWithActivitiesDao().getTrainingsById(id)
-            training.mapToTrainingWithActivity()
+        transaction {
+            requireNotNull(trainings.getById(id)) { "Training $id not found" }.toRoutine()
         }
 
-    private fun TrainingWithActivitiesEntity.mapToTrainingWithActivity(): TrainingWithActivity {
-        val trainingId = this.training.trainingId
+    override suspend fun findOrCreateBreakWorkout(durationSeconds: Int): Long =
+        transaction { findOrCreateWorkout("", durationSeconds, WorkoutType.BREAK) }
 
-        val activityOrderMap: MutableMap<Long, MutableList<Int>> =
-            db.trainingWithActivitiesDao().getTrainingsActivitiesByTrainingId(trainingId)
-                .groupBy { it.aId }
-                .mapValues { (_, values) ->
-                    mutableListOf<Int>().apply {
-                        addAll(values.map { it.activityOrder })
-                    }
-                }.toMutableMap()
-        val activitiesMapped: List<Activity> = this.activities
-            .map {
-                val activityOrder = activityOrderMap[it.activityId]!!.first()
-                activityOrderMap[it.activityId]!!.removeAt(0)
-                Activity(it.name, activityOrder, it.duration, it.activityType)
-                    .apply {
-                        this.activityId = it.activityId
-                    }
-            }
-        with(this.training) {
-            return TrainingWithActivity(
-                name,
-                trainingType,
-                finished,
-                activitiesMapped
-            ).apply { id = trainingId }
+    private fun TrainingWithActivity.toEntity(id: Long) =
+        TrainingEntity(id, name, trainingType, if (finished) null else true)
+
+    private fun TrainingWithActivity.toSteps(id: Long) = activities.mapIndexed { position, activity ->
+        val type = when (activity.activityType) {
+            ActivityType.STRETCH -> WorkoutType.STRETCH
+            ActivityType.EXERCISE, ActivityType.TIMELESS_EXERCISE -> WorkoutType.BODYWEIGHT
+            ActivityType.BREAK -> WorkoutType.BREAK
         }
-
+        TrainingStepEntity(id, position, findOrCreateWorkout(activity.name, activity.duration, type))
     }
 
-    private fun generateActivityId(): Long =
-        db.activityDao().getAll().maxOfOrNull { it.activityId + 1 } ?: 0
+    private fun findOrCreateWorkout(name: String, duration: Int, type: WorkoutType): Long =
+        workouts.findId(name, duration, type)
+            ?: workouts.insert(WorkoutEntity(name = name, durationSeconds = duration, workoutType = type))
 
-    private fun generateTrainingId(): Long =
-        db.trainingDao().getAll().maxOfOrNull { it.trainingId + 1 } ?: 0
-
-    private fun deleteActivitiesFromTraining(activities: List<Activity>, trainingId: Long) {
-        activities.forEach { activity ->
-            with(activity) {
-                db.trainingWithActivitiesDao()
-                    .delete(TrainingActivityEntity(trainingId, activityId, activityOrder!!))
+    private fun TrainingEntity.toRoutine(): TrainingWithActivity {
+        val activities = trainings.orderedWorkouts(trainingId).mapIndexed { position, workout ->
+            val type = when (workout.workoutType) {
+                WorkoutType.STRETCH -> ActivityType.STRETCH
+                WorkoutType.BODYWEIGHT -> ActivityType.EXERCISE
+                WorkoutType.BREAK -> ActivityType.BREAK
             }
+            Activity(workout.name, position, workout.durationSeconds, type).apply {
+                activityId = workout.workoutId
+            }
+        }
+        return TrainingWithActivity(name, trainingType, isDraft != true, activities).apply {
+            id = trainingId
         }
     }
 
-    private fun addTrainingWithActivitiesToDb(activities: List<Activity>, trainingId: Long) {
-        activities.forEach { activity ->
-            with(activity) {
-                var aId = generateActivityId()
-                val result = db.activityDao()
-                    .add(ActivityEntity(aId, name, duration, activityType))
-                if (result == -1L) {
-                    aId = db.activityDao().getConflictActivity(name, duration).activityId
-                }
-
-                db.trainingWithActivitiesDao()
-                    .insert(TrainingActivityEntity(trainingId, aId, activityOrder!!))
-            }
-        }
+    private suspend fun <T> transaction(action: () -> T): T = withContext(Dispatchers.IO) {
+        db.runInTransaction(Callable { action() })
     }
 }

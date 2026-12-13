@@ -33,7 +33,7 @@
     <string name="do_you_want_to_quit">Do you really want to give up training? Press the back button again to quit.</string>
     <string name="quit">QUIT</string>
     <string name="stretching">Stretching</string>
-    <string name="meta_training">Meta training</string>
+    <string name="meta_training">Calendar</string>
     <string name="training">Training</string>
     <string name="exercise">Exercise</string>
     <string name="you_finished_training">You finished your training!</string>

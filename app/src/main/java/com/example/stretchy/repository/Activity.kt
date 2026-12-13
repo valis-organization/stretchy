@@ -10,3 +10,9 @@ data class Activity(
 ) {
     var activityId: Long = 0
 }
+
+internal val Activity.hasCountdown: Boolean
+    get() = duration > 0 && activityType != ActivityType.TIMELESS_EXERCISE
+
+internal fun List<Activity>.playableSteps(): List<Activity> =
+    take(indexOfLast { it.activityType != ActivityType.BREAK } + 1)

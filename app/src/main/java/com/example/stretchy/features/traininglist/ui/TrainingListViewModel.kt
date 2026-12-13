@@ -2,60 +2,155 @@ package com.example.stretchy.features.traininglist.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.stretchy.database.data.ActivityType
 import com.example.stretchy.database.data.TrainingType
-import com.example.stretchy.features.datatransport.DataExporterImpl
-import com.example.stretchy.features.datatransport.DataImporterImpl
+import android.net.Uri
+import com.example.stretchy.features.datatransport.ImportPreview
+import com.example.stretchy.features.datatransport.RoutineTransfer
+import com.example.stretchy.repository.RoutineReplacement
+import kotlinx.coroutines.CancellationException
+import com.example.stretchy.features.domain.usecases.CopyTrainingRepoAdapter
+import com.example.stretchy.features.domain.usecases.DeleteTrainingRepoAdapter
+import com.example.stretchy.features.domain.usecases.FetchTrainingListRepoAdapter
+import com.example.stretchy.features.traininglist.domain.toTraining
 import com.example.stretchy.features.traininglist.ui.data.Training
 import com.example.stretchy.features.traininglist.ui.data.TrainingListUiState
-import com.example.stretchy.repository.Activity
-import com.example.stretchy.repository.Repository
 import com.example.stretchy.repository.TrainingWithActivity
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.SavedStateHandle
+import javax.inject.Inject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class TrainingListViewModel(
-    val repository: Repository,
-    private val dataImporterImpl: DataImporterImpl,
-    private val dataExporterImpl: DataExporterImpl,
-    private val trainingType: TrainingType
+@HiltViewModel
+class TrainingListViewModel @Inject constructor(
+    private val fetchTrainingListRepoAdapter: FetchTrainingListRepoAdapter,
+    private val deleteTrainingRepoAdapter: DeleteTrainingRepoAdapter,
+    private val copyTrainingRepoAdapter: CopyTrainingRepoAdapter,
+    private val routineTransfer: RoutineTransfer,
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+
+
+    // Get trainingType from savedStateHandle or default
+    private var trainingType: TrainingType = savedStateHandle.get<TrainingType>("trainingType") ?: TrainingType.STRETCH
+
+    // Method to set trainingType if needed
+    fun setTrainingType(type: TrainingType, refresh: Boolean = false) {
+        if (trainingType != type || refresh) {
+            val sameCategory = trainingType == type
+            trainingType = type
+            savedStateHandle["trainingType"] = type
+            reloadTrainings(keepVisible = sameCategory && refresh)
+        }
+    }
     private val _uiState = MutableStateFlow<TrainingListUiState>(TrainingListUiState.Empty)
-    val uiState: StateFlow<TrainingListUiState> = _uiState
+    val uiState: StateFlow<TrainingListUiState> = _uiState.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiEvent>()
+    val events: SharedFlow<UiEvent> = _events.asSharedFlow()
+
+    sealed class UiEvent {
+        data class ShowToast(val message: String) : UiEvent()
+        data class ShowErrorDialog(val message: String) : UiEvent()
+    }
+
+    private var loadJob: kotlinx.coroutines.Job? = null
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            fetchTrainingList()
+        loadTrainings()
+    }
+
+    fun loadTrainings() = reloadTrainings(keepVisible = false)
+
+    private fun reloadTrainings(keepVisible: Boolean) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            fetchTrainingList(keepVisible)
         }
     }
 
-    private suspend fun fetchTrainingList() {
-        _uiState.value = TrainingListUiState.Loading
-        val trainingWithActivityList = repository.getTrainingsWithActivities()
-        if (trainingWithActivityList.isEmpty()) {
-            _uiState.value = TrainingListUiState.Empty
-        } else {
-            val list: List<Training> = trainingWithActivityList.mapToTraining()
-            if (list.isEmpty()) {
+    private suspend fun fetchTrainingList(keepVisible: Boolean = false) {
+        if (!keepVisible) _uiState.value = TrainingListUiState.Loading
+        try {
+            val trainingWithActivityList = fetchTrainingListRepoAdapter()
+            if (trainingWithActivityList.isEmpty()) {
                 _uiState.value = TrainingListUiState.Empty
             } else {
-                _uiState.value =
-                    TrainingListUiState.Loaded(list)
+                val list: List<Training> = trainingWithActivityList.mapToTraining()
+                if (list.isEmpty()) {
+                    _uiState.value = TrainingListUiState.Empty
+                } else {
+                    _uiState.value = TrainingListUiState.Loaded(list)
+                }
             }
-
+        } catch (throwable: Throwable) {
+            if (throwable is kotlinx.coroutines.CancellationException) throw throwable
+            _uiState.value = TrainingListUiState.Error(
+                message = throwable.localizedMessage ?: "Failed to load trainings",
+                throwable = throwable
+            )
         }
     }
 
-    suspend fun import() {
-        dataImporterImpl.importData()
-        fetchTrainingList()
+    internal data class TransferState(
+        val busy: Boolean = false,
+        val preview: ImportPreview? = null,
+        val message: String? = null
+    )
+
+    private val _transfer = MutableStateFlow(TransferState())
+    internal val transfer = _transfer.asStateFlow()
+
+    internal fun dismissPreview() {
+        if (!_transfer.value.busy) _transfer.value = TransferState()
     }
 
-    fun export() {
+    internal fun dismissTransferMessage() {
+        _transfer.value = _transfer.value.copy(message = null)
+    }
+
+    internal fun openImport(uri: Uri) = runTransfer("Couldn't read the import file") {
+        TransferState(preview = routineTransfer.preview(uri))
+    }
+
+    internal fun export(uri: Uri) = runTransfer("Couldn't export routines") {
+        routineTransfer.export(uri)
+        TransferState(message = "Routines exported.")
+    }
+
+    internal fun applyImport(
+        copies: List<TrainingWithActivity>,
+        replacements: List<RoutineReplacement>,
+        replaceAll: Boolean
+    ) {
+        val preview = _transfer.value.preview ?: return
+        runTransfer("Couldn't import routines") {
+            val imported = if (replaceAll) preview.imported else copies
+            routineTransfer.apply(imported, replacements, preview.local.takeIf { replaceAll })
+            reloadTrainings(keepVisible = true)
+            val replaced = if (replaceAll) preview.local.size else replacements.size
+            TransferState(message = "Imported ${imported.size + replacements.size} routines. Replaced $replaced.")
+        }
+    }
+
+    private fun runTransfer(failure: String, action: suspend () -> TransferState) {
+        val previous = _transfer.value
+        if (previous.busy) return
+        _transfer.value = previous.copy(busy = true, message = null)
         viewModelScope.launch {
-            dataExporterImpl.exportData()
+            try {
+                _transfer.value = action()
+            } catch (cancelled: CancellationException) {
+                _transfer.value = previous
+                throw cancelled
+            } catch (error: Exception) {
+                _transfer.value = previous.copy(message = "$failure. ${error.localizedMessage.orEmpty()}")
+            }
         }
     }
 
@@ -69,72 +164,35 @@ class TrainingListViewModel(
         return list
     }
 
-    private fun TrainingWithActivity.toTraining(): Training {
-        return Training(
-            this.id.toString(),
-            this.name,
-            this.activities.getExercisesCount(),
-            calculateTrainingDuration(activities),
-            this.trainingType.toTrainingType()
-        )
-    }
-
-    private fun calculateTrainingDuration(activities: List<Activity>): Int {
-        var duration = 0
-        activities.forEach { activity ->
-            duration += if (activity.duration == 0 || activity.activityType == ActivityType.TIMELESS_EXERCISE) {
-                TIMELESS_EXERCISE_ESTIMATED_DURATION_SECS
-            } else {
-                activity.duration
-            }
-        }
-        return duration
-    }
-
-    private fun List<Activity>.getExercisesCount(): Int {
-        var size = 0
-        this.forEach {
-            if (it.activityType != ActivityType.BREAK) {
-                size++
-            }
-        }
-        return size
-    }
-
-    private fun TrainingType.toTrainingType(): Training.Type {
-        return when (this) {
-            TrainingType.STRETCH -> Training.Type.STRETCH
-            TrainingType.BODYWEIGHT -> Training.Type.BODY_WEIGHT
-        }
-    }
-
     fun deleteTraining(training: Training) {
         viewModelScope.launch {
-            repository.deleteTrainingById(training.id.toLong())
-            fetchTrainingList()
+            try {
+                deleteTrainingRepoAdapter(training.id.toLong())
+                fetchTrainingList()
+                _events.emit(UiEvent.ShowToast("Training '${training.name}' deleted"))
+            } catch (throwable: Throwable) {
+                _uiState.value = TrainingListUiState.Error(
+                    message = throwable.localizedMessage ?: "Failed to delete training",
+                    throwable = throwable
+                )
+            }
         }
     }
 
     fun copyTraining(training: Training) {
         viewModelScope.launch {
-            with(training) {
-                repository.getTrainingWithActivitiesById(id.toLong()).activities.let {
-                    repository.addTrainingWithActivities(
-                        TrainingWithActivity(
-                            name + COPY,
-                            TrainingType.STRETCH,
-                            true,
-                            it
-                        )
-                    )
-                }
+            try {
+                copyTrainingRepoAdapter(training.id.toLong())
+                fetchTrainingList()
+                _events.emit(UiEvent.ShowToast("Training '${training.name}' copied"))
+            } catch (throwable: Throwable) {
+                _uiState.value = TrainingListUiState.Error(
+                    message = throwable.localizedMessage ?: "Failed to copy training",
+                    throwable = throwable
+                )
             }
-            fetchTrainingList()
         }
     }
 
-    companion object {
-        const val COPY = " copy"
-        const val TIMELESS_EXERCISE_ESTIMATED_DURATION_SECS = 90
-    }
+
 }

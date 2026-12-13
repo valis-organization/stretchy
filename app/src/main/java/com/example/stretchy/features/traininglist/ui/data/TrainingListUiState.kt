@@ -3,7 +3,8 @@ package com.example.stretchy.features.traininglist.ui.data
 sealed class TrainingListUiState {
     object Empty : TrainingListUiState()
     object Loading : TrainingListUiState()
-    class Loaded(var trainings: List<Training>) : TrainingListUiState()
+    data class Loaded(val trainings: List<Training>) : TrainingListUiState()
+    data class Error(val message: String, val throwable: Throwable? = null) : TrainingListUiState()
 }
 
 data class Training(
@@ -11,7 +12,8 @@ data class Training(
     val name: String,
     val numberOfExercises: Int,
     val timeInSeconds: Int,
-    val type: Type
+    val type: Type,
+    val finished: Boolean = true
 ) {
     enum class Type {
         STRETCH,
