@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,19 +33,20 @@ data class TimerColorScheme(
     val textColor: Color
 )
 
+@Composable
 private fun getTimerColorScheme(theme: TimerTheme, isBreak: Boolean): TimerColorScheme {
     return when (theme) {
         TimerTheme.TRAINING -> TimerColorScheme(
-            progressColor = if (isBreak) Color.White else AzureBlue,
+            progressColor = if (isBreak) Color(0xFF526472) else AzureBlue,
             backgroundCircleColor = Color.LightGray.copy(alpha = 0.3f),
             markersColor = Color.Gray,
-            textColor = if (isBreak) Color.White else Color.Black
+            textColor = MaterialTheme.colorScheme.onSurface
         )
         TimerTheme.STRETCHING -> TimerColorScheme(
-            progressColor = if (isBreak) Color.White else Color(0xFF4CAF50), // Green for stretching
+            progressColor = if (isBreak) Color(0xFF526472) else Color(0xFF4CAF50), // Green for stretching
             backgroundCircleColor = Color.LightGray.copy(alpha = 0.2f),
             markersColor = Color.Gray.copy(alpha = 0.7f),
-            textColor = if (isBreak) Color.White else Color.Black
+            textColor = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -76,7 +78,7 @@ fun AnalogTimerClock(
         }
     }
 
-    val progress = if (totalTime > 0) timeRemaining / totalTime else 0f
+    val progress = if (totalTime > 0) (timeRemaining / totalTime).coerceIn(0f, 1f) else 0f
     val sweepAngle = 360f * progress
     val colorScheme = getTimerColorScheme(theme, isBreak)
 
@@ -94,7 +96,7 @@ fun AnalogTimerClock(
             )
         }
 
-        val seconds = (timeRemaining / 1000).toInt()
+        val seconds = ceil(timeRemaining.coerceAtLeast(0f) / 1000f).toInt()
         AnimatedContent(
             targetState = seconds,
             transitionSpec = {
@@ -184,4 +186,3 @@ private fun AnalogTimerClockBreakPreview() {
         isBreak = true
     )
 }
-
