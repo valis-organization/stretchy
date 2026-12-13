@@ -70,8 +70,6 @@ fun ActivityListScreen(
     onActivityDelete: (ActivityItem) -> Unit = {},
     onExportClick: () -> Unit = {},
     onImportClick: () -> Unit = {},
-    onPerformExport: () -> Unit = {},
-    onPerformImport: suspend () -> Unit = {},
     mostUsed: List<ActivityItem> = emptyList(),
     stretchStreak: Int = 0
 ) {
@@ -86,8 +84,6 @@ fun ActivityListScreen(
         onActivityDelete = onActivityDelete,
         onExportClick = onExportClick,
         onImportClick = onImportClick,
-        onPerformExport = onPerformExport,
-        onPerformImport = onPerformImport,
         mostUsed = mostUsed,
         stretchStreak = stretchStreak
     )
@@ -150,8 +146,6 @@ fun ActivityListContent(
     onActivityDelete: (ActivityItem) -> Unit = {},
     onExportClick: () -> Unit = {},
     onImportClick: () -> Unit = {},
-    onPerformExport: () -> Unit = {},
-    onPerformImport: suspend () -> Unit = {},
     mostUsed: List<ActivityItem> = emptyList(),
     stretchStreak: Int = 0
 ) {
@@ -234,10 +228,8 @@ fun ActivityListContent(
                         }
                     }
                     Menu(
-                        onRequestExportPermission = onExportClick,
-                        onRequestImportPermission = onImportClick,
-                        onPerformExport = onPerformExport,
-                        onPerformImport = onPerformImport
+                        onExportClick = onExportClick,
+                        onImportClick = onImportClick,
                     )
                 }
 

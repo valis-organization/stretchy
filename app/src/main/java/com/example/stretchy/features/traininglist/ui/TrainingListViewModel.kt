@@ -3,8 +3,11 @@ package com.example.stretchy.features.traininglist.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.stretchy.database.data.TrainingType
-import com.example.stretchy.features.datatransport.DataExporter
-import com.example.stretchy.features.datatransport.DataImporter
+import android.net.Uri
+import com.example.stretchy.features.datatransport.ImportPreview
+import com.example.stretchy.features.datatransport.RoutineTransfer
+import com.example.stretchy.repository.RoutineReplacement
+import kotlinx.coroutines.CancellationException
 import com.example.stretchy.features.domain.usecases.CopyTrainingRepoAdapter
 import com.example.stretchy.features.domain.usecases.DeleteTrainingRepoAdapter
 import com.example.stretchy.features.domain.usecases.FetchTrainingListRepoAdapter
@@ -28,8 +31,7 @@ class TrainingListViewModel @Inject constructor(
     private val fetchTrainingListRepoAdapter: FetchTrainingListRepoAdapter,
     private val deleteTrainingRepoAdapter: DeleteTrainingRepoAdapter,
     private val copyTrainingRepoAdapter: CopyTrainingRepoAdapter,
-    private val dataImporter: DataImporter,
-    private val dataExporter: DataExporter,
+    private val routineTransfer: RoutineTransfer,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -95,30 +97,62 @@ class TrainingListViewModel @Inject constructor(
         }
     }
 
-    suspend fun import() {
-        try {
-            dataImporter.importData()
-            fetchTrainingList()
-        } catch (throwable: Throwable) {
-            _uiState.value = TrainingListUiState.Error(
-                message = throwable.localizedMessage ?: "Failed to import data",
-                throwable = throwable
-            )
+    internal data class TransferState(
+        val busy: Boolean = false,
+        val preview: ImportPreview? = null,
+        val message: String? = null
+    )
+
+    private val _transfer = MutableStateFlow(TransferState())
+    internal val transfer = _transfer.asStateFlow()
+
+    internal fun dismissPreview() {
+        if (!_transfer.value.busy) _transfer.value = TransferState()
+    }
+
+    internal fun dismissTransferMessage() {
+        _transfer.value = _transfer.value.copy(message = null)
+    }
+
+    internal fun openImport(uri: Uri) = runTransfer("Couldn't read the import file") {
+        TransferState(preview = routineTransfer.preview(uri))
+    }
+
+    internal fun export(uri: Uri) = runTransfer("Couldn't export routines") {
+        routineTransfer.export(uri)
+        TransferState(message = "Routines exported.")
+    }
+
+    internal fun applyImport(
+        copies: List<TrainingWithActivity>,
+        replacements: List<RoutineReplacement>,
+        replaceAll: Boolean
+    ) {
+        val preview = _transfer.value.preview ?: return
+        runTransfer("Couldn't import routines") {
+            val imported = if (replaceAll) preview.imported else copies
+            routineTransfer.apply(imported, replacements, preview.local.takeIf { replaceAll })
+            reloadTrainings(keepVisible = true)
+            val replaced = if (replaceAll) preview.local.size else replacements.size
+            TransferState(message = "Imported ${imported.size + replacements.size} routines. Replaced $replaced.")
         }
     }
 
-    fun export() {
+    private fun runTransfer(failure: String, action: suspend () -> TransferState) {
+        val previous = _transfer.value
+        if (previous.busy) return
+        _transfer.value = previous.copy(busy = true, message = null)
         viewModelScope.launch {
             try {
-                dataExporter.exportData()
-                _events.emit(UiEvent.ShowToast("Data exported successfully"))
-            } catch (throwable: Throwable) {
-                _events.emit(UiEvent.ShowErrorDialog(throwable.localizedMessage ?: "Failed to export data"))
+                _transfer.value = action()
+            } catch (cancelled: CancellationException) {
+                _transfer.value = previous
+                throw cancelled
+            } catch (error: Exception) {
+                _transfer.value = previous.copy(message = "$failure. ${error.localizedMessage.orEmpty()}")
             }
         }
     }
-
-
 
     private fun List<TrainingWithActivity>.mapToTraining(): List<Training> {
         val list = mutableListOf<Training>()

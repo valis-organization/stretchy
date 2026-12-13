@@ -3,14 +3,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import com.example.stretchy.features.executetraining.sound.SoundPlayer
-import com.example.stretchy.permission.PermissionManager
-import com.example.stretchy.permission.rememberStoragePermissionState
 import com.example.stretchy.ui.navigation.MainNavigation
 import com.example.stretchy.ui.OutsideTextTapHandler
 import dagger.hilt.android.AndroidEntryPoint
@@ -41,8 +38,6 @@ class MainActivity : ComponentActivity() {
             }
 
             // Remember permission manager & compose state
-            val permissionManager = remember { PermissionManager(this) }
-            val storagePermissionState = rememberStoragePermissionState(permissionManager)
 
             val screens = listOf(
                 BottomNavScreen(
@@ -64,7 +59,6 @@ class MainActivity : ComponentActivity() {
 
             OutsideTextTapHandler {
                 MainNavigation(
-                    storagePermissionState = storagePermissionState,
                     soundPlayer = soundPlayer,
                     screens = screens,
                     activity = this

@@ -1,5 +1,9 @@
 package com.example.stretchy.features.traininglist.ui.composable
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
@@ -25,12 +29,34 @@ import com.example.stretchy.features.history.stretchStreak
 fun TrainingListScreen(
     viewModel: TrainingListViewModel,
     navigationViewModel: NavigationViewModel,
-    onExportClick: () -> Unit,
-    onImportClick: () -> Unit,
     trainingType: TrainingType,
     history: List<TrainingCompletion>,
     today: String
 ) {
+    val transfer = viewModel.transfer.collectAsState().value
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::openImport)
+    }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let(viewModel::export)
+    }
+    val onImportClick = { if (!transfer.busy) importPicker.launch(arrayOf("*/*")) }
+    val onExportClick = { if (!transfer.busy) exportPicker.launch("StretchyTrainings.json") }
+
+    transfer.preview?.let {
+        ImportPreviewDialog(it, transfer.busy, viewModel::dismissPreview, viewModel::applyImport)
+    }
+    transfer.message?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissTransferMessage,
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = viewModel::dismissTransferMessage) { Text("OK") } }
+        )
+    }
+    if (transfer.busy && transfer.preview == null) {
+        AlertDialog(onDismissRequest = {}, text = { Text("Working with routine file…") }, confirmButton = {})
+    }
+
     val streak = if (trainingType == TrainingType.STRETCH) stretchStreak(history, today) else 0
     when (val state = viewModel.uiState.collectAsState().value) {
         is TrainingListUiState.Loaded -> {
@@ -64,8 +90,6 @@ fun TrainingListScreen(
                 },
                 onExportClick = onExportClick,
                 onImportClick = onImportClick,
-                onPerformExport = { viewModel.export() },
-                onPerformImport = { viewModel.import() }
             )
         }
         is TrainingListUiState.Loading -> {
@@ -86,8 +110,6 @@ fun TrainingListScreen(
                 },
                 onExportClick = onExportClick,
                 onImportClick = onImportClick,
-                onPerformExport = { viewModel.export() },
-                onPerformImport = { viewModel.import() }
             )
         }
         is TrainingListUiState.Error -> {

@@ -6,7 +6,7 @@
 - **Routine Cards** — Both lists show each routine's exercise count and estimated duration in whole minutes. Tap a saved routine to run it or a card marked **Draft** to resume editing. Tap **+** to create a routine.
 - **Card Actions** — Use the edit or copy icon on a routine card. Copy creates a separate routine with " copy" appended to its name and preserves its draft status. Swipe a card horizontally to request deletion, then confirm.
 - **Most Used** — Each category shows Most Used when it has at least four runnable routines and at least one of them has a completion. Drafts and routines without exercises do not count toward the threshold. Up to three routines are ranked by completion count, most recent completion, then ascending ID. Featured routines appear only once in the list.
-- **Import & Export** — The three-dot menu on both routine lists offers file import and export. The app requests storage access when needed.
+- **Import & Export** — The three-dot menu on both routine lists offers file import and export. The Android document picker lets users choose an import file or export destination. Import previews routines before applying selected changes or replacing the library.
 
 ## 2. Stretching
 

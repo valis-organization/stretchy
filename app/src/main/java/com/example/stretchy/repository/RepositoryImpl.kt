@@ -15,28 +15,32 @@ class RepositoryImpl(private val db: AppDatabase) : Repository {
     private val workouts = db.workoutDao()
 
     override suspend fun addTrainingWithActivities(training: TrainingWithActivity) {
-        transaction {
-            require(!training.finished || training.activities.isNotEmpty())
-            val id = maxOf(
-                trainings.maxId() ?: -1L,
-                db.trainingCompletionDao().maxTrainingId() ?: -1L
-            ) + 1
-            trainings.add(training.toEntity(id))
-            trainings.addSteps(training.toSteps(id))
-        }
+        transaction { insertRoutine(training) }
+    }
+
+    private fun insertRoutine(training: TrainingWithActivity) {
+        require(!training.finished || training.activities.isNotEmpty())
+        val id = maxOf(
+            trainings.maxId() ?: -1L,
+            db.trainingCompletionDao().maxTrainingId() ?: -1L
+        ) + 1
+        trainings.add(training.toEntity(id))
+        trainings.addSteps(training.toSteps(id))
     }
 
     override suspend fun editTrainingWithActivities(trainingId: Long, editedTraining: TrainingWithActivity) {
-        transaction {
-            require(!editedTraining.finished || editedTraining.activities.isNotEmpty())
-            requireNotNull(trainings.getById(trainingId)) { "Training $trainingId not found" }
-            val previousWorkouts = trainings.workoutIds(trainingId).distinct()
-            val steps = editedTraining.toSteps(trainingId)
-            trainings.update(editedTraining.toEntity(trainingId))
-            trainings.deleteSteps(trainingId)
-            trainings.addSteps(steps)
-            workouts.deleteUnused(previousWorkouts)
-        }
+        transaction { replaceRoutine(trainingId, editedTraining) }
+    }
+
+    private fun replaceRoutine(trainingId: Long, editedTraining: TrainingWithActivity) {
+        require(!editedTraining.finished || editedTraining.activities.isNotEmpty())
+        requireNotNull(trainings.getById(trainingId)) { "Training $trainingId not found" }
+        val previousWorkouts = trainings.workoutIds(trainingId).distinct()
+        val steps = editedTraining.toSteps(trainingId)
+        trainings.update(editedTraining.toEntity(trainingId))
+        trainings.deleteSteps(trainingId)
+        trainings.addSteps(steps)
+        workouts.deleteUnused(previousWorkouts)
     }
 
     override suspend fun deleteTrainingById(trainingId: Long) {
@@ -46,6 +50,38 @@ class RepositoryImpl(private val db: AppDatabase) : Repository {
             workouts.deleteUnused(previousWorkouts)
         }
     }
+
+    internal suspend fun applyImport(
+        copies: List<TrainingWithActivity>,
+        replacements: List<RoutineReplacement>,
+        replaceAll: List<TrainingWithActivity>?
+    ) = transaction {
+        if (replaceAll != null) {
+            require(copies.isNotEmpty()) { "The file contains no routines." }
+            check(trainings.getAll().map { it.toRoutine() }.associateBy { it.id }.let { current ->
+                current.size == replaceAll.size && replaceAll.all { current[it.id]?.matches(it) == true }
+            }) { "Local routines changed. Close the preview and open the file again." }
+            val previousWorkouts = replaceAll.flatMap { trainings.workoutIds(it.id) }.distinct()
+            copies.forEach(::insertRoutine)
+            replaceAll.forEach { trainings.deleteById(it.id) }
+            workouts.deleteUnused(previousWorkouts)
+        } else {
+            require(replacements.map { it.expected.id }.distinct().size == replacements.size)
+            replacements.forEach { replacement ->
+                val expected = replacement.expected
+                check(trainings.getById(expected.id)?.toRoutine()?.matches(expected) == true) {
+                    "Routine '${expected.name}' changed. Close the preview and open the file again."
+                }
+                require(expected.trainingType == replacement.imported.trainingType)
+                replaceRoutine(expected.id, replacement.imported)
+            }
+            copies.forEach(::insertRoutine)
+        }
+    }
+
+    private fun TrainingWithActivity.matches(other: TrainingWithActivity): Boolean =
+        name == other.name && trainingType == other.trainingType &&
+            finished == other.finished && activities == other.activities
 
     override suspend fun getTrainingsWithActivities(): List<TrainingWithActivity> =
         transaction { trainings.getAll().map { it.toRoutine() } }

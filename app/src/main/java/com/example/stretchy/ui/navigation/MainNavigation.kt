@@ -46,7 +46,6 @@ import com.example.stretchy.features.traininglist.ui.composable.TrainingListScre
 import com.example.stretchy.navigation.BottomNavScreen
 import com.example.stretchy.navigation.HandleNavigationEvents
 import com.example.stretchy.navigation.NavigationViewModel
-import com.example.stretchy.permission.StoragePermissionState
 
 /**
  * Main Navigation Component
@@ -61,7 +60,6 @@ import com.example.stretchy.permission.StoragePermissionState
  */
 @Composable
 fun MainNavigation(
-    storagePermissionState: StoragePermissionState,
     soundPlayer: SoundPlayer,
     screens: List<BottomNavScreen>,
     activity: ComponentActivity
@@ -137,8 +135,6 @@ fun MainNavigation(
                         TrainingListScreen(
                             viewModel = vm,
                             navigationViewModel = navigationViewModel,
-                            onExportClick = { storagePermissionState.requestWrite() },
-                            onImportClick = { storagePermissionState.requestRead() },
                             trainingType = TrainingType.STRETCH,
                             history = history,
                             today = today
@@ -157,8 +153,6 @@ fun MainNavigation(
                         TrainingListScreen(
                             viewModel = vm,
                             navigationViewModel = navigationViewModel,
-                            onExportClick = { storagePermissionState.requestWrite() },
-                            onImportClick = { storagePermissionState.requestRead() },
                             trainingType = TrainingType.BODYWEIGHT,
                             history = history,
                             today = today

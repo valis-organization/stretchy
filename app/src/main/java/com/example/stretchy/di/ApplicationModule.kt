@@ -4,10 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import com.example.stretchy.database.AppDatabase
 import com.example.stretchy.features.createtraining.ui.data.AutomaticBreakPreferences
-import com.example.stretchy.features.datatransport.DataExporter
-import com.example.stretchy.features.datatransport.DataExporterImpl
-import com.example.stretchy.features.datatransport.DataImporter
-import com.example.stretchy.features.datatransport.DataImporterImpl
 import com.example.stretchy.features.executetraining.sound.SoundPlayer
 import com.example.stretchy.repository.Repository
 import com.example.stretchy.repository.RepositoryImpl
@@ -24,7 +20,7 @@ object ApplicationModule {
 
     @Provides
     @Singleton
-    fun provideRepository(appDatabase: AppDatabase): Repository {
+    fun provideRepositoryImpl(appDatabase: AppDatabase): RepositoryImpl {
         return RepositoryImpl(appDatabase)
     }
 
@@ -51,14 +47,5 @@ object ApplicationModule {
     }
 
     @Provides
-    @Singleton
-    fun provideDataImporter(repository: Repository): DataImporter {
-        return DataImporterImpl(repository)
-    }
-
-    @Provides
-    @Singleton
-    fun provideDataExporter(repository: Repository): DataExporter {
-        return DataExporterImpl(repository)
-    }
+    fun provideRepository(implementation: RepositoryImpl): Repository = implementation
 }
