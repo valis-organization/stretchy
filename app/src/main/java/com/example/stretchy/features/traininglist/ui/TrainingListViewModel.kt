@@ -39,8 +39,8 @@ class TrainingListViewModel @Inject constructor(
     private var trainingType: TrainingType = savedStateHandle.get<TrainingType>("trainingType") ?: TrainingType.STRETCH
 
     // Method to set trainingType if needed
-    fun setTrainingType(type: TrainingType) {
-        if (trainingType != type) {
+    fun setTrainingType(type: TrainingType, refresh: Boolean = false) {
+        if (trainingType != type || refresh) {
             trainingType = type
             savedStateHandle["trainingType"] = type
             // Reload data with new training type
@@ -58,14 +58,15 @@ class TrainingListViewModel @Inject constructor(
         data class ShowErrorDialog(val message: String) : UiEvent()
     }
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            fetchTrainingList()
-        }
+        loadTrainings()
     }
 
     fun loadTrainings() {
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
             fetchTrainingList()
         }
     }
@@ -85,6 +86,7 @@ class TrainingListViewModel @Inject constructor(
                 }
             }
         } catch (throwable: Throwable) {
+            if (throwable is kotlinx.coroutines.CancellationException) throw throwable
             _uiState.value = TrainingListUiState.Error(
                 message = throwable.localizedMessage ?: "Failed to load trainings",
                 throwable = throwable

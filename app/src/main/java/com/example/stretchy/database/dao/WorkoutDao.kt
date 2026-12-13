@@ -1,32 +1,27 @@
 package com.example.stretchy.database.dao
 
-import androidx.room.*
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import com.example.stretchy.database.data.WorkoutType
 import com.example.stretchy.database.entity.WorkoutEntity
 
 @Dao
 interface WorkoutDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     fun insert(workout: WorkoutEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insertAll(workouts: List<WorkoutEntity>): List<Long>
+    @Query("""
+        SELECT workoutId FROM workout
+        WHERE name = :name AND durationSeconds = :duration AND workoutType = :type
+    """)
+    fun findId(name: String, duration: Int, type: WorkoutType): Long?
 
-    @Update
-    fun update(workout: WorkoutEntity)
-
-    @Delete
-    fun delete(workout: WorkoutEntity)
-
-    @Query("SELECT * FROM workout WHERE workoutId = :id")
-    fun getById(id: Long): WorkoutEntity?
-
-    @Query("SELECT * FROM workout WHERE workoutId IN (:ids)")
-    fun getByIds(ids: List<Long>): List<WorkoutEntity>
-
-    @Query("SELECT * FROM workout")
-    fun getAll(): List<WorkoutEntity>
-
-    @Query("DELETE FROM workout WHERE workoutId = :id")
-    fun deleteById(id: Long)
+    @Query("""
+        DELETE FROM workout WHERE workoutId IN (:candidates)
+        AND NOT EXISTS (
+            SELECT 1 FROM training_step WHERE training_step.workoutId = workout.workoutId
+        )
+    """)
+    fun deleteUnused(candidates: List<Long>)
 }
-

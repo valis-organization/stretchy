@@ -21,7 +21,8 @@ import com.example.stretchy.ui.screen.ExerciseWidgetState
 @Composable
 fun NewTrainingEditScreen(
     navController: NavController,
-    viewModel: CreateOrEditTrainingViewModel = hiltViewModel()
+    viewModel: CreateOrEditTrainingViewModel = hiltViewModel(),
+    onSaved: () -> Unit = { navController.popBackStack() }
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showExerciseNameEditDialog by remember { mutableStateOf(false) }
@@ -155,29 +156,17 @@ fun NewTrainingEditScreen(
             }
         }
         is CreateTrainingUiState.Done -> {
-            // Navigate back when done
-            LaunchedEffect(Unit) {
-                navController.popBackStack()
-            }
+            LaunchedEffect(Unit) { onSaved() }
         }
         is CreateTrainingUiState.Error -> {
-            // Handle error states by showing the error and allowing the user to go back
-            LaunchedEffect(state.reason) {
-                // Handle specific error types if needed
-                when (state.reason) {
-                    is CreateTrainingUiState.Error.Reason.MissingTrainingName -> {
-                        // Show error message for missing training name
-                    }
-                    is CreateTrainingUiState.Error.Reason.NotEnoughExercises -> {
-                        // Show error message for not enough exercises
-                    }
-                    is CreateTrainingUiState.Error.Reason.Unknown -> {
-                        // Show general error message
-                    }
-                }
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Couldn't open or save this routine")
+                Button(onClick = { navController.popBackStack() }) { Text("Back") }
             }
-            // Show old screen as fallback for errors
-            CreateTrainingScreen(navController, viewModel)
         }
         CreateTrainingUiState.Init -> {
             // Show loading indicator while initializing

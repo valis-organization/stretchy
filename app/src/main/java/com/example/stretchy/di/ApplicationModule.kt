@@ -3,10 +3,6 @@ package com.example.stretchy.di
 import android.content.Context
 import androidx.room.Room
 import com.example.stretchy.database.AppDatabase
-import com.example.stretchy.database.AppDatabase.Companion.MIGRATION_1_2
-import com.example.stretchy.database.AppDatabase.Companion.MIGRATION_2_3
-import com.example.stretchy.database.AppDatabase.Companion.MIGRATION_3_4
-import com.example.stretchy.database.AppDatabase.Companion.MIGRATION_4_5
 import com.example.stretchy.features.createtraining.ui.data.AutomaticBreakPreferences
 import com.example.stretchy.features.datatransport.DataExporter
 import com.example.stretchy.features.datatransport.DataExporterImpl
@@ -37,7 +33,7 @@ object ApplicationModule {
     fun provideDataBase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(
         context,
         AppDatabase::class.java, AppDatabase.NAME
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+    ).fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5).build()
 
     @Provides
     @Singleton

@@ -1,5 +1,9 @@
 package com.example.stretchy.features.traininglist.ui.composable
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,17 +74,14 @@ fun TrainingListScreen(
             )
         }
         is TrainingListUiState.Error -> {
-             ActivityListScreen(
-                activities = emptyList(),
-                trainingType = trainingType,
-                onAdd = {
-                    navigationViewModel.navigateToCreateTraining(trainingType = trainingType.toString())
-                },
-                onExportClick = onExportClick,
-                onImportClick = onImportClick,
-                onPerformExport = { viewModel.export() },
-                onPerformImport = { viewModel.import() }
-            )
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Couldn't load routines")
+                Button(onClick = viewModel::loadTrainings) { Text("Retry") }
+            }
         }
     }
 }
