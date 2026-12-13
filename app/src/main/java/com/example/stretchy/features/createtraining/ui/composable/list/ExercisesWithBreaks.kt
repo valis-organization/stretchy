@@ -7,5 +7,6 @@ data class ExercisesWithBreaks(
     val listId: Int,
     val exercise: Exercise,
     var nextBreakDuration: Int?,
-    var isExpanded: Boolean
+    var isExpanded: Boolean,
+    val isBreakExpanded: Boolean = false
 )

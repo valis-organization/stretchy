@@ -37,7 +37,7 @@ class CreateTrainingDomainUseCase(private val repository: Repository) {
  */
 class EditTrainingDomainUseCase(private val repository: Repository) {
     suspend operator fun invoke(trainingId: Long, editedTraining: TrainingDomain) {
-        require(trainingId > 0) { "Invalid training ID: $trainingId" }
+        require(trainingId >= 0) { "Invalid training ID: $trainingId" }
         require(editedTraining.isValid()) { "Edited training is not valid: ${editedTraining.name}" }
 
         val repositoryModel = editedTraining.toRepositoryModel()
@@ -51,7 +51,7 @@ class EditTrainingDomainUseCase(private val repository: Repository) {
  */
 class FetchTrainingDomainUseCase(private val repository: Repository) {
     suspend operator fun invoke(id: Long): TrainingDomain {
-        require(id > 0) { "Invalid training ID: $id" }
+        require(id >= 0) { "Invalid training ID: $id" }
 
         val repositoryModel = repository.getTrainingWithActivitiesById(id)
         return repositoryModel.toDomainModel()

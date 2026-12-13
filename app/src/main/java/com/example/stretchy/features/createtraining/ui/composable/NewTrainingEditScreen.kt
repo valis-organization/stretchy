@@ -42,7 +42,7 @@ fun NewTrainingEditScreen(
                     isTimelessExercise = exerciseWithBreak.exercise.duration <= 0,
                     breakTimeSeconds = exerciseWithBreak.nextBreakDuration ?: 0,
                     customBreakTimeSeconds = (exerciseWithBreak.nextBreakDuration ?: 0).toFloat(),
-                    isBreakExpanded = false, // Break expansion is managed internally by the widget
+                    isBreakExpanded = exerciseWithBreak.isBreakExpanded,
                     isExpanded = exerciseWithBreak.isExpanded,
                     accentColor = generateExerciseColor(index)
                 )
@@ -59,15 +59,17 @@ fun NewTrainingEditScreen(
                 },
                 onExerciseStateChange = { index, newState ->
                     // Convert back to ExercisesWithBreaks and update
-                    val currentExercises = state.exercisesWithBreaks.toMutableList()
+                    val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
                     if (index < currentExercises.size) {
                         val updatedExercise = currentExercises[index].copy(
                             exercise = currentExercises[index].exercise.copy(
-                                name = newState.title,
                                 duration = if (newState.isTimelessExercise) 0 else newState.selectedTimeSeconds
                             ),
-                            nextBreakDuration = if (newState.breakTimeSeconds > 0) newState.breakTimeSeconds else null,
-                            isExpanded = newState.isExpanded // Only persist main exercise expansion state
+                            nextBreakDuration = if (newState.breakTimeSeconds == (currentExercises[index].nextBreakDuration ?: 0)) {
+                                currentExercises[index].nextBreakDuration
+                            } else newState.breakTimeSeconds.takeIf { it > 0 },
+                            isExpanded = newState.isExpanded,
+                            isBreakExpanded = newState.isBreakExpanded
                         )
                         currentExercises[index] = updatedExercise
                         viewModel.setExercises(currentExercises)
@@ -75,7 +77,7 @@ fun NewTrainingEditScreen(
                 },
                 onAddExercise = {
                     // Add a new exercise
-                    val currentExercises = state.exercisesWithBreaks.toMutableList()
+                    val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
                     val newExercise = ExercisesWithBreaks(
                         listId = currentExercises.size,
                         exercise = Exercise(
@@ -98,10 +100,11 @@ fun NewTrainingEditScreen(
                     showExerciseNameEditDialog = true
                 },
                 onSave = {
-                    if (state.editingTraining) {
-                        viewModel.editTraining(viewModel.trainingId, state.exercisesWithBreaks)
-                    } else {
-                        viewModel.createTraining(state.exercisesWithBreaks)
+                    val draft = viewModel.uiState.value as? CreateTrainingUiState.Success
+                    if (draft?.editingTraining == true) {
+                        viewModel.editTraining(viewModel.trainingId, draft.exercisesWithBreaks)
+                    } else if (draft != null) {
+                        viewModel.createTraining(draft.exercisesWithBreaks)
                     }
                 },
                 canSave = state.saveButtonCanBeClicked,
@@ -118,7 +121,7 @@ fun NewTrainingEditScreen(
                         editingExerciseIndex = -1
                     },
                     onConfirm = { newName ->
-                        val currentExercises = state.exercisesWithBreaks.toMutableList()
+                        val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
                         val updatedExercise = currentExercises[editingExerciseIndex].copy(
                             exercise = currentExercises[editingExerciseIndex].exercise.copy(name = newName)
                         )
@@ -140,7 +143,7 @@ fun NewTrainingEditScreen(
                     },
                     onConfirm = {
                         // Delete exercise at index
-                        val currentExercises = state.exercisesWithBreaks.toMutableList()
+                        val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
                         if (deletingExerciseIndex < currentExercises.size && currentExercises.size > 1) {
                             currentExercises.removeAt(deletingExerciseIndex)
                             // Update listIds to maintain consistency

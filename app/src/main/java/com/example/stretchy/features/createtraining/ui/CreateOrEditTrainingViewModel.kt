@@ -16,6 +16,7 @@ import com.example.stretchy.features.createtraining.domain.UIDomainMapper
 import com.example.stretchy.features.createtraining.domain.toRepository
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,15 +62,17 @@ class CreateOrEditTrainingViewModel @Inject constructor(
         data class ShowErrorDialog(val message: String) : UiEvent()
     }
 
+    private var originalTraining: CreateTrainingUiState.Success? = null
+
     init {
         if (trainingId != -1L) {
             viewModelScope.launch(Dispatchers.IO) {
-                val trainingDomain = fetchTrainingDomainUseCase(trainingId)
+                try {
+                    val trainingDomain = fetchTrainingDomainUseCase(trainingId)
 
-                with(trainingDomain) {
-                    val exerciseList = exercisesWithBreaks.map { it.toUI() }
-                    _uiState.emit(
-                        CreateTrainingUiState.Success(
+                    with(trainingDomain) {
+                        val exerciseList = exercisesWithBreaks.map { it.toUI() }
+                        val loadedTraining = CreateTrainingUiState.Success(
                             trainingId,
                             true,
                             name,
@@ -79,7 +82,13 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                             isCreateTrainingButtonVisible(name, exerciseList),
                             isAutomaticBreakButtonClicked = true
                         )
-                    )
+                        originalTraining = loadedTraining
+                        _uiState.value = loadedTraining
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    _uiState.value = CreateTrainingUiState.Error(CreateTrainingUiState.Error.Reason.Unknown(failure))
                 }
             }
         } else {
@@ -129,43 +138,30 @@ class CreateOrEditTrainingViewModel @Inject constructor(
     }
 
     fun setTrainingName(trainingName: String) {
-        val stateSuccess = _uiState.value as CreateTrainingUiState.Success
-        with(stateSuccess) {
-            viewModelScope.launch {
-                _uiState.value = copy(
-                    currentName = trainingName,
-                    saveButtonCanBeClicked = isCreateTrainingButtonVisible(
-                        trainingName,
-                        exercisesWithBreaks
-                    ),
-                    isTrainingChanged = isTrainingChanged(
-                        trainingId,
-                        trainingName,
-                        exercisesWithBreaks
-                    )
-                )
-            }
-        }
+        val state = _uiState.value as? CreateTrainingUiState.Success ?: return
+        updateDraft(state, trainingName, state.exercisesWithBreaks)
     }
 
     fun setExercises(exerciseList: List<ExercisesWithBreaks>) {
-        val stateSuccess = _uiState.value as CreateTrainingUiState.Success
-        with(stateSuccess) {
-            viewModelScope.launch {
-                _uiState.value = copy(
-                    exercisesWithBreaks = exerciseList,
-                    saveButtonCanBeClicked = isCreateTrainingButtonVisible(
-                        currentName,
-                        exerciseList
-                    ),
-                    isTrainingChanged = isTrainingChanged(
-                        trainingId,
-                        currentName,
-                        exercisesWithBreaks
-                    )
-                )
-            }
-        }
+        val state = _uiState.value as? CreateTrainingUiState.Success ?: return
+        updateDraft(state, state.currentName, exerciseList)
+    }
+
+    private fun updateDraft(
+        state: CreateTrainingUiState.Success,
+        name: String,
+        exercises: List<ExercisesWithBreaks>
+    ) {
+        val original = originalTraining
+        _uiState.value = state.copy(
+            currentName = name,
+            exercisesWithBreaks = exercises,
+            saveButtonCanBeClicked = isCreateTrainingButtonVisible(name, exercises),
+            isTrainingChanged = original == null || original.currentName != name ||
+                original.exercisesWithBreaks != exercises.map {
+                    it.copy(isExpanded = false, isBreakExpanded = false)
+                }
+        )
     }
 
     fun createTraining(exerciseList: List<ExercisesWithBreaks>) {
@@ -217,23 +213,6 @@ class CreateOrEditTrainingViewModel @Inject constructor(
         exerciseList: List<ExercisesWithBreaks>
     ) =
         currentName.isNotBlank() && exerciseList.size >= 2 && exerciseList[exerciseList.lastIndex].exercise.name.isNotBlank()
-
-    private suspend fun isTrainingChanged(
-        trainingId: Long?,
-        trainingName: String,
-        exerciseList: List<ExercisesWithBreaks>
-    ): Boolean {
-        if (trainingId != null && trainingId >= 0) {
-            val trainingFromDb = fetchTrainingDomainUseCase(trainingId)
-            if (trainingFromDb.name == trainingName) {
-                val dbExerciseList = trainingFromDb.exercisesWithBreaks.map { it.toUI() }
-                if (dbExerciseList == exerciseList) {
-                    return false
-                }
-            }
-        }
-        return true
-    }
 
     // ========= NEW DOMAIN-BASED METHODS - Clean Architecture =========
 

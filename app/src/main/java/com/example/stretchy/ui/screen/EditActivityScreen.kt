@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,7 +93,7 @@ private fun TimeSelectionWidget(
 
         // Only show slider if not timeless (for exercise) or always show (for break)
         if (!showTimelessOption || !isTimeless) {
-            Column(modifier = Modifier.height(10.dp)) {
+            Column {
                 Slider(
                     value = selectedTime,
                     onValueChange = onCustomTimeChanged,
@@ -182,6 +183,12 @@ fun ExerciseWidget(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
+
+                    onEditName?.let { editName ->
+                        IconButton(onClick = editName) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Exercise Name")
+                        }
+                    }
 
                     // Delete button (only show when onDelete is provided)
                     onDelete?.let { deleteCallback ->

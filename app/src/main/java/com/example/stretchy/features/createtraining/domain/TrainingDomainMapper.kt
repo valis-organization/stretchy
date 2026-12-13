@@ -5,6 +5,7 @@ import com.example.stretchy.features.createtraining.ui.data.Exercise
 import com.example.stretchy.repository.Activity
 import com.example.stretchy.repository.TrainingWithActivity
 import com.example.stretchy.database.data.ActivityType
+import com.example.stretchy.extensions.toActivityType
 
 /**
  * Domain Mappers - Clean conversion between UI, Domain, and Repository layers
@@ -92,16 +93,13 @@ object TrainingDomainMapper {
     fun TrainingDomain.toRepository(): TrainingWithActivity {
         val activities = mutableListOf<Activity>()
 
-        exercisesWithBreaks.forEachIndexed { index, exerciseWithBreak ->
+        exercisesWithBreaks.forEach { exerciseWithBreak ->
             // Add the main activity
             val activity = Activity(
                 name = exerciseWithBreak.exercise.name,
-                activityOrder = index,
+                activityOrder = activities.size,
                 duration = exerciseWithBreak.exercise.duration,
-                activityType = when {
-                    exerciseWithBreak.exercise.duration == 0 -> ActivityType.TIMELESS_EXERCISE
-                    else -> ActivityType.STRETCH // Default based on training type
-                }
+                activityType = trainingType.toRepository().toActivityType(exerciseWithBreak.exercise.duration == 0)
             ).apply {
                 activityId = exerciseWithBreak.exercise.id ?: 0
             }
@@ -111,7 +109,7 @@ object TrainingDomainMapper {
             if (exerciseWithBreak.breakAfter != null) {
                 val breakActivity = Activity(
                     name = "",
-                    activityOrder = index + 1000, // High number for sorting
+                    activityOrder = activities.size,
                     duration = exerciseWithBreak.breakAfter.duration,
                     activityType = ActivityType.BREAK
                 ).apply {
@@ -137,11 +135,9 @@ object TrainingDomainMapper {
     fun TrainingWithActivity.toDomain(): TrainingDomain {
         val exercisesWithBreaks = mutableListOf<ExerciseWithBreakDomain>()
 
-        // Group activities - separate exercises from breaks
-        val exercises = activities.filter { it.activityType != ActivityType.BREAK }
-            .sortedBy { it.activityOrder }
-
-        exercises.forEach { exercise ->
+        val orderedActivities = activities.sortedBy { it.activityOrder }
+        orderedActivities.forEachIndexed { index, exercise ->
+            if (exercise.activityType == ActivityType.BREAK) return@forEachIndexed
             val exerciseDomain = ExerciseDomain(
                 id = exercise.activityId,
                 name = exercise.name,
@@ -149,13 +145,8 @@ object TrainingDomainMapper {
                 order = exercise.activityOrder ?: 0
             )
 
-            // Find break after this exercise
-            val nextBreakActivity = activities.find {
-                it.activityType == ActivityType.BREAK &&
-                it.activityOrder != null &&
-                exercise.activityOrder != null &&
-                it.activityOrder!! > exercise.activityOrder!!
-            }
+            val nextBreakActivity = orderedActivities.getOrNull(index + 1)
+                ?.takeIf { it.activityType == ActivityType.BREAK }
 
             val breakDomain = nextBreakActivity?.let { breakActivity ->
                 BreakDomain(
