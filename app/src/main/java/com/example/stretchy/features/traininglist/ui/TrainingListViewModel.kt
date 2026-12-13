@@ -15,7 +15,6 @@ import com.example.stretchy.repository.TrainingWithActivity
 import androidx.lifecycle.SavedStateHandle
 import javax.inject.Inject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,10 +40,10 @@ class TrainingListViewModel @Inject constructor(
     // Method to set trainingType if needed
     fun setTrainingType(type: TrainingType, refresh: Boolean = false) {
         if (trainingType != type || refresh) {
+            val sameCategory = trainingType == type
             trainingType = type
             savedStateHandle["trainingType"] = type
-            // Reload data with new training type
-            loadTrainings()
+            reloadTrainings(keepVisible = sameCategory && refresh)
         }
     }
     private val _uiState = MutableStateFlow<TrainingListUiState>(TrainingListUiState.Empty)
@@ -64,15 +63,17 @@ class TrainingListViewModel @Inject constructor(
         loadTrainings()
     }
 
-    fun loadTrainings() {
+    fun loadTrainings() = reloadTrainings(keepVisible = false)
+
+    private fun reloadTrainings(keepVisible: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch(Dispatchers.IO) {
-            fetchTrainingList()
+        loadJob = viewModelScope.launch {
+            fetchTrainingList(keepVisible)
         }
     }
 
-    private suspend fun fetchTrainingList() {
-        _uiState.value = TrainingListUiState.Loading
+    private suspend fun fetchTrainingList(keepVisible: Boolean = false) {
+        if (!keepVisible) _uiState.value = TrainingListUiState.Loading
         try {
             val trainingWithActivityList = fetchTrainingListRepoAdapter()
             if (trainingWithActivityList.isEmpty()) {

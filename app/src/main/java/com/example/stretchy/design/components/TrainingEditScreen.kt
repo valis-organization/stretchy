@@ -1,12 +1,17 @@
 package com.example.stretchy.design.components
 
+import com.example.stretchy.ui.focusModifier
+import com.example.stretchy.ui.rememberEditableText
+import com.example.stretchy.ui.valueFor
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -17,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -30,9 +39,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import com.example.stretchy.ui.screen.ExerciseWidget
 import com.example.stretchy.ui.screen.ExerciseBreakPanel
+import com.example.stretchy.ui.screen.ExerciseWidget
 import com.example.stretchy.ui.screen.ExerciseWidgetState
+
+private enum class EditorPanel { EXERCISE, BREAK }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +63,25 @@ fun TrainingEditScreen(
     minimumExercisesMessage: String = "Add at least two exercises to save this workout."
 ) {
     val exerciseCount = exercises.size
-    val breakCount = exercises.dropLast(1).count { it.breakTimeSeconds != null }
+    val exerciseSeconds = exercises.sumOf {
+        if (it.isTimelessExercise) 0L else it.selectedTimeSeconds.coerceAtLeast(0).toLong()
+    }
+    val breaks = exercises.dropLast(1).mapNotNull { it.breakTimeSeconds }
+    val breakSeconds = breaks.sumOf { it.coerceAtLeast(0).toLong() }
+
+    var expandedPanel by remember { mutableStateOf<Pair<String, EditorPanel>?>(null) }
+    var editorCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var activeCardCoordinates by remember {
+        mutableStateOf<Pair<Pair<String, EditorPanel>, LayoutCoordinates>?>(null)
+    }
+    val expandedRow = expandedPanel?.first
+    LaunchedEffect(expandedRow, exercises) {
+        if (expandedRow != null && exercises.none { it.rowKey == expandedRow }) expandedPanel = null
+    }
+    fun togglePanel(rowKey: String, panel: EditorPanel) {
+        val selection = rowKey to panel
+        expandedPanel = selection.takeUnless { it == expandedPanel }
+    }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -116,47 +145,88 @@ fun TrainingEditScreen(
             }
         },
         modifier = modifier
+            .onGloballyPositioned { editorCoordinates = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val openPanel = expandedPanel ?: return@awaitEachGesture
+                    val editor = editorCoordinates?.takeIf { it.isAttached } ?: return@awaitEachGesture
+                    val bounds = activeCardCoordinates
+                        ?.takeIf { (panel, coordinates) -> panel == openPanel && coordinates.isAttached }
+                        ?.second?.boundsInRoot()
+                    if (bounds?.contains(editor.localToRoot(down.position)) == true) return@awaitEachGesture
+
+                    var isTap = true
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        isTap = isTap && event.changes.size == 1 &&
+                            change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
+                            (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                        if (!change.pressed && !change.isConsumed && isTap && expandedPanel == openPanel) {
+                            expandedPanel = null
+                        }
+                    } while (change.pressed && isTap)
+                }
+            }
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp)
         ) {
             // Exercise Summary
             item {
                 Text(
-                    text = "$exerciseCount exercises • $breakCount breaks",
+                    text = "$exerciseCount exercises · ${summaryDuration(exerciseSeconds)}\n${breaks.size} breaks · ${summaryDuration(breakSeconds)}",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
                 )
             }
 
             // Exercise List
-            itemsIndexed(exercises, key = { _, exercise -> exercise.rowKey }) { index, exercise ->
-                ExerciseWidget(
-                    state = exercise,
-                    onStateChange = { onExerciseStateChange(exercise.rowKey, it) },
-                    onDelete = { onDeleteExercise(exercise.rowKey) },
-                    enabled = !isSaving,
-                    numberCircleSize = 18.5.dp,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (index < exercises.lastIndex) {
-                    ExerciseBreakPanel(exercise, enabled = !isSaving) { onExerciseStateChange(exercise.rowKey, it) }
+            items(exercises, key = { it.rowKey }) { exercise ->
+                val rowKey = exercise.rowKey
+                val exercisePanel = rowKey to EditorPanel.EXERCISE
+                val breakPanel = rowKey to EditorPanel.BREAK
+                val onChange: (ExerciseWidgetState) -> Unit = { onExerciseStateChange(rowKey, it) }
+                Column {
+                    ExerciseWidget(
+                        state = exercise,
+                        onStateChange = onChange,
+                        onDelete = { onDeleteExercise(rowKey) },
+                        enabled = !isSaving,
+                        expanded = expandedPanel == exercisePanel,
+                        onToggle = { togglePanel(rowKey, EditorPanel.EXERCISE) },
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (expandedPanel == exercisePanel) {
+                                Modifier.onGloballyPositioned { activeCardCoordinates = exercisePanel to it }
+                            } else Modifier
+                        )
+                    )
+                    ExerciseBreakPanel(
+                        state = exercise,
+                        expanded = expandedPanel == breakPanel,
+                        enabled = !isSaving,
+                        onToggle = { togglePanel(rowKey, EditorPanel.BREAK) },
+                        onStateChange = onChange,
+                        cardModifier = Modifier.onGloballyPositioned { activeCardCoordinates = breakPanel to it }
+                    )
                 }
             }
 
             // Bottom padding for FAB
             item {
-                Spacer(modifier = Modifier.height(80.dp))
+                Spacer(modifier = Modifier.height(96.dp))
             }
         }
     }
 }
+
+private fun summaryDuration(seconds: Long): String = "${seconds / 60} min ${seconds % 60} s"
 
 @Composable
 internal fun EditableName(
@@ -165,19 +235,23 @@ internal fun EditableName(
     onChange: (String) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.titleMedium
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+    textOnlyTap: Boolean = false
 ) {
     var editing by remember { mutableStateOf(false) }
-    var hadFocus by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val color = MaterialTheme.colorScheme.onSurface
     val placeholder = MaterialTheme.colorScheme.onSurfaceVariant
     if (editing && enabled) {
+        val input = rememberEditableText(name)
         BasicTextField(
-            value = name,
-            onValueChange = onChange,
+            value = input.valueFor(name),
+            onValueChange = {
+                input.fieldValue = it
+                if (it.text != name) onChange(it.text)
+            },
             singleLine = true,
             textStyle = style.copy(color = color),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -186,16 +260,8 @@ internal fun EditableName(
                 focusManager.clearFocus()
                 keyboard?.hide()
             }),
-            modifier = modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
-                if (it.isFocused) hadFocus = true
-                else if (hadFocus) editing = false
-            },
-            decorationBox = { field ->
-                Box {
-                    if (name.isBlank()) Text(hint, style = style, color = placeholder)
-                    field()
-                }
-            }
+            modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)
+                .focusRequester(requester).then(input.focusModifier(name) { editing = false })
         )
         LaunchedEffect(Unit) {
             requester.requestFocus()
@@ -204,10 +270,10 @@ internal fun EditableName(
     } else {
         Text(
             text = name.ifBlank { hint },
-            modifier = modifier.fillMaxWidth().clickable(enabled = enabled) {
-                hadFocus = false
-                editing = true
-            }.padding(vertical = 8.dp),
+            modifier = modifier.then(if (textOnlyTap) Modifier else Modifier.fillMaxWidth())
+                .clickable(enabled = enabled) {
+                    editing = true
+                }.padding(vertical = if (textOnlyTap) 0.dp else 8.dp),
             color = if (name.isBlank()) placeholder else color,
             style = style,
             maxLines = 1,
@@ -228,8 +294,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 30f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 10,
-                isBreakExpanded = false,
-                isExpanded = false,
                 accentColor = Color(0xFF4CAF50)
             ),
             ExerciseWidgetState(
@@ -239,8 +303,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 45f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 15,
-                isBreakExpanded = false,
-                isExpanded = false,
                 accentColor = Color(0xFF66BB6A)
             ),
             ExerciseWidgetState(
@@ -250,8 +312,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 60f,
                 isTimelessExercise = true,
                 breakTimeSeconds = 0,
-                isBreakExpanded = false,
-                isExpanded = false,
                 accentColor = Color(0xFF81C784)
             ),
             ExerciseWidgetState(
@@ -261,8 +321,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 60f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 10,
-                isBreakExpanded = false,
-                isExpanded = false,
                 accentColor = Color(0xFF4CAF50)
             )
         )

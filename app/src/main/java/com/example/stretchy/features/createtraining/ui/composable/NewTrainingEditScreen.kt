@@ -5,6 +5,9 @@ import com.example.stretchy.database.data.TrainingType
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -12,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.example.stretchy.design.components.TrainingEditScreen
 import com.example.stretchy.features.createtraining.ui.CreateOrEditTrainingViewModel
 import com.example.stretchy.features.createtraining.ui.CreateTrainingUiState
@@ -26,14 +30,35 @@ fun NewTrainingEditScreen(
     onSaved: () -> Unit = { navController.popBackStack() }
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(viewModel, context) {
+        viewModel.events.collect { event ->
+            if (event is CreateOrEditTrainingViewModel.UiEvent.ShowToast) {
+                Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var deletingExerciseKey by remember { mutableStateOf<String?>(null) }
 
     val onBack = { viewModel.saveTraining(finished = false) }
-    BackHandler(enabled = uiState is CreateTrainingUiState.Success || uiState == CreateTrainingUiState.Done) {
+    val leaving = uiState as? CreateTrainingUiState.Leaving
+    val keyboard = LocalSoftwareKeyboardController.current
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val backStackEntry = remember { navController.currentBackStackEntry }
+    BackHandler(
+        enabled = (uiState is CreateTrainingUiState.Success || leaving != null) &&
+            currentEntry == backStackEntry
+    ) {
         onBack()
     }
+    LaunchedEffect(leaving) {
+        if (leaving != null && navController.currentBackStackEntry == backStackEntry) {
+            keyboard?.hide()
+            if (leaving.saved) onSaved() else navController.popBackStack()
+        }
+    }
 
-    when (val state = uiState) {
+    when (val state = leaving?.editor ?: uiState) {
         is CreateTrainingUiState.Success -> {
             // Convert ExercisesWithBreaks to ExerciseWidgetState
             val exerciseWidgetStates = state.exercisesWithBreaks.mapIndexed { index, exerciseWithBreak ->
@@ -45,8 +70,6 @@ fun NewTrainingEditScreen(
                     customTimeSeconds = exerciseWithBreak.exercise.duration.toFloat(),
                     isTimelessExercise = exerciseWithBreak.exercise.duration <= 0,
                     breakTimeSeconds = exerciseWithBreak.nextBreakDuration,
-                    isBreakExpanded = exerciseWithBreak.isBreakExpanded,
-                    isExpanded = exerciseWithBreak.isExpanded,
                     accentColor = generateExerciseColor(index)
                 )
             }
@@ -67,9 +90,7 @@ fun NewTrainingEditScreen(
                                     name = newState.title,
                                     duration = if (newState.isTimelessExercise) 0 else newState.selectedTimeSeconds
                                 ),
-                                nextBreakDuration = newState.breakTimeSeconds,
-                                isExpanded = newState.isExpanded,
-                                isBreakExpanded = newState.isBreakExpanded
+                                nextBreakDuration = newState.breakTimeSeconds
                             )
                         })
                     }
@@ -97,11 +118,6 @@ fun NewTrainingEditScreen(
                 isSaving = state.isSaving
             )
 
-            state.saveError?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 16.dp, top = 48.dp))
-            }
-
-
             val target = state.exercisesWithBreaks.find { it.rowKey == deletingExerciseKey }
             if (target != null) {
                 val position = state.exercisesWithBreaks.indexOf(target) + 1
@@ -120,12 +136,7 @@ fun NewTrainingEditScreen(
                 )
             }
         }
-        CreateTrainingUiState.Exit -> {
-            LaunchedEffect(Unit) { navController.popBackStack() }
-        }
-        is CreateTrainingUiState.Done -> {
-            LaunchedEffect(Unit) { onSaved() }
-        }
+        is CreateTrainingUiState.Leaving -> Unit
         is CreateTrainingUiState.Error -> {
             Column(
                 Modifier.fillMaxSize(),

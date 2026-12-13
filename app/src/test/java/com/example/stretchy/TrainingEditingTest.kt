@@ -9,6 +9,7 @@ import com.example.stretchy.features.createtraining.ui.composable.list.Exercises
 import com.example.stretchy.features.createtraining.ui.data.Exercise
 import com.example.stretchy.features.domain.usecases.EditTrainingDomainUseCase
 import com.example.stretchy.features.domain.usecases.FetchTrainingDomainUseCase
+import com.example.stretchy.features.traininglist.domain.calculateTrainingDuration
 import com.example.stretchy.repository.Activity
 import com.example.stretchy.repository.Repository
 import com.example.stretchy.repository.TrainingWithActivity
@@ -77,6 +78,12 @@ class TrainingEditingTest {
         assertEquals(false, reloaded.isFinished)
         assertEquals("", reloaded.name)
         assertEquals(durations, reloaded.exercisesWithBreaks.map { it.breakAfter?.duration })
+        assertEquals(180, calculateTrainingDuration(repository.getTrainingWithActivitiesById(0L).activities))
+
+        val extended = reloaded.copy(exercisesWithBreaks = reloaded.exercisesWithBreaks +
+            reloaded.exercisesWithBreaks.first())
+        edit(0L, extended)
+        assertEquals(233, calculateTrainingDuration(repository.getTrainingWithActivitiesById(0L).activities))
 
         edit(0L, reloaded.copy(name = "Ready", isFinished = true))
         assertEquals(0L, fetch(0L).id)

@@ -19,7 +19,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.stretchy.common.convertSecondsToMinutes
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.stretchy.features.history.displayDuration
 import com.example.stretchy.database.entity.TrainingCompletion
 import com.example.stretchy.features.history.civilDate
 import com.example.stretchy.features.history.dateKey
@@ -138,13 +139,15 @@ fun MetaTrainingBottomBarScreen(history: List<TrainingCompletion>, today: String
             val time = DateFormat.getTimeInstance(DateFormat.SHORT, locale).apply {
                 timeZone = TimeZone.getTimeZone(completion.zoneId)
             }.format(Date(completion.completedAtMillis))
-            ListItem(
-                headlineContent = { Text(completion.trainingName) },
-                supportingContent = completion.elapsedMillis?.let { duration ->
-                    { Text(convertSecondsToMinutes(duration / 1000)) }
-                },
-                trailingContent = { Text(time) }
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(completion.trainingName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(time, style = MaterialTheme.typography.bodySmall)
+                completion.displayDuration()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

@@ -12,7 +12,7 @@ interface TrainingCompletionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun record(completion: TrainingCompletion)
 
-    @Query("SELECT * FROM training_completion ORDER BY completedAtMillis DESC, playbackId")
+    @Query("SELECT * FROM training_completion ORDER BY completedAtMillis DESC, playbackId ASC")
     fun observe(): Flow<List<TrainingCompletion>>
 
     @Query("SELECT MAX(trainingId) FROM training_completion")

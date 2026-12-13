@@ -52,6 +52,7 @@ class ExecuteTrainingTest {
             assertSame(completed, model.uiState.value)
             val record = completions.single()
             assertEquals(3000L, record.elapsedMillis)
+            assertNull(record.plannedDurationMillis)
             assertEquals("0 m 3s", completed.elapsedTime)
             assertEquals(1L, record.trainingId)
             assertEquals("Routine", record.trainingName)
@@ -141,15 +142,39 @@ class ExecuteTrainingTest {
         }
     }
 
+    @Test
+    fun skippedCountdownsCountTowardThePlanButTheTrailingBreakDoesNot() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val completions = mutableListOf<TrainingCompletion>()
+            val model = ExecuteTrainingViewModel(
+                FetchTrainingByIdRepoAdapter(RoutineRepository(allTimed = true)),
+                SavedStateHandle(mapOf("id" to "1")), { testScheduler.currentTime },
+                recordCompletion = { completions.add(it) }
+            )
+            runCurrent()
+            delay(500)
+            model.nextExercise()
+            model.nextExercise()
+            advanceUntilIdle()
+            val record = completions.single()
+            assertEquals(4000L, record.plannedDurationMillis)
+            assertEquals(1000L, record.elapsedMillis)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class RoutineRepository(
         private val finished: Boolean = true,
-        private val manualBreak: Boolean = false
+        private val manualBreak: Boolean = false,
+        private val allTimed: Boolean = false
     ) : Repository {
         override suspend fun getTrainingWithActivitiesById(id: Long) = TrainingWithActivity(
             "Routine", TrainingType.BODYWEIGHT, finished, listOf(
             Activity("First", 0, 1, ActivityType.EXERCISE),
             Activity("Rest", 1, if (manualBreak) 0 else 1, ActivityType.BREAK),
-            Activity("Untimed", 2, 0, ActivityType.EXERCISE),
+            Activity("Untimed", 2, if (allTimed) 1 else 0, ActivityType.EXERCISE),
             Activity("Last", 3, 1, ActivityType.EXERCISE),
             Activity("Trailing break", 4, 60, ActivityType.BREAK)
             )

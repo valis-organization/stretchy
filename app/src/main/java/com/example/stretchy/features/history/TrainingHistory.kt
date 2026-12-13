@@ -11,6 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
+import kotlin.math.roundToLong
 
 @HiltViewModel
 class TrainingHistoryViewModel @Inject constructor(dao: TrainingCompletionDao) : ViewModel() {
@@ -48,12 +49,24 @@ internal fun mostUsedTrainingIds(
     history: List<TrainingCompletion>,
     trainingType: TrainingType,
     playableIds: Set<Long>
-): List<Long> = history.filter { it.trainingType == trainingType && it.trainingId in playableIds }
-    .groupBy { it.trainingId }
-    .entries.sortedWith(
-        compareByDescending<Map.Entry<Long, List<TrainingCompletion>>> { it.value.size }
-            .thenByDescending { entry -> entry.value.maxOf { it.completedAtMillis } }
-            .thenBy { it.key }
-    )
-    .take(3)
-    .map { it.key }
+): List<Long> {
+    if (playableIds.size < 4) return emptyList()
+    return history.filter { it.trainingType == trainingType && it.trainingId in playableIds }
+        .groupBy { it.trainingId }
+        .entries.sortedWith(
+            compareByDescending<Map.Entry<Long, List<TrainingCompletion>>> { it.value.size }
+                .thenByDescending { entry -> entry.value.maxOf { it.completedAtMillis } }
+                .thenBy { it.key }
+        )
+        .take(3)
+        .map { it.key }
+}
+
+internal fun TrainingCompletion.displayDuration(): String? {
+    val elapsed = elapsedMillis ?: return null
+    val seconds = elapsed / 1000
+    val duration = if (seconds < 60) "$seconds s" else "${seconds / 60} m ${seconds % 60} s"
+    val planned = plannedDurationMillis?.takeIf { it > 0 } ?: return duration
+    val percent = (100.0 * elapsed / planned).roundToLong()
+    return "$duration ($percent%)"
+}

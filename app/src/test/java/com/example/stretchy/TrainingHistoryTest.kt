@@ -2,6 +2,7 @@ package com.example.stretchy
 
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.database.entity.TrainingCompletion
+import com.example.stretchy.features.history.displayDuration
 import com.example.stretchy.features.history.localDate
 import com.example.stretchy.features.history.mostUsedTrainingIds
 import com.example.stretchy.features.history.stretchStreak
@@ -35,6 +36,30 @@ class TrainingHistoryTest {
         assertEquals(listOf(3L, 1L, 2L), mostUsedTrainingIds(history, TrainingType.STRETCH, setOf(1, 2, 3, 4, 6)))
         assertEquals(emptyList<Long>(), mostUsedTrainingIds(history, TrainingType.STRETCH, emptySet()))
         assertEquals(emptyList<Long>(), mostUsedTrainingIds(emptyList(), TrainingType.STRETCH, setOf(1)))
+    }
+
+    @Test
+    fun shortcutThresholdIsAppliedToEachCategoryIndependently() {
+        val history = listOf(completion(1, 1), completion(5, 1, type = TrainingType.BODYWEIGHT))
+        for ((type, ids) in listOf(
+            TrainingType.STRETCH to setOf(1L, 2L, 3L, 4L),
+            TrainingType.BODYWEIGHT to setOf(5L, 6L, 7L, 8L)
+        )) {
+            val three = ids - ids.last()
+            assertEquals(emptyList<Long>(), mostUsedTrainingIds(history, type, three))
+            assertEquals(listOf(ids.first()), mostUsedTrainingIds(history, type, ids))
+            assertEquals(emptyList<Long>(), mostUsedTrainingIds(history, type, three))
+            assertEquals(emptyList<Long>(), mostUsedTrainingIds(emptyList(), type, ids))
+        }
+    }
+
+    @Test
+    fun historyFormatsMeasuredTimeAndRoundsTheUncappedPercent() {
+        val entry = completion(1, 1)
+        assertEquals(null, entry.displayDuration())
+        assertEquals("30 s", entry.copy(elapsedMillis = 30_000).displayDuration())
+        assertEquals("30 s (25%)", entry.copy(elapsedMillis = 30_000, plannedDurationMillis = 120_000).displayDuration())
+        assertEquals("1 m 0 s (151%)", entry.copy(elapsedMillis = 60_400, plannedDurationMillis = 40_000).displayDuration())
     }
 
     @Test

@@ -1,5 +1,12 @@
 package com.example.stretchy.features.createtraining.ui.composable.buttons
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import com.example.stretchy.ui.focusModifier
+import com.example.stretchy.ui.rememberEditableText
+import com.example.stretchy.ui.valueFor
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +32,9 @@ import com.example.stretchy.features.createtraining.ui.CreateOrEditTrainingViewM
 fun AutoBreakCheckbox(viewModel: CreateOrEditTrainingViewModel) {
     var isAutoBreakChecked by remember { mutableStateOf(true) }
     var autoBreakDuration by remember { mutableStateOf("${viewModel.getAutoBreakDuration()}") }
+    val input = rememberEditableText(autoBreakDuration)
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(
             checked = isAutoBreakChecked,
@@ -47,19 +57,28 @@ fun AutoBreakCheckbox(viewModel: CreateOrEditTrainingViewModel) {
         BasicTextField(
             modifier = Modifier
                 .padding(start = 4.dp)
-                .width(32.dp),
-            value = autoBreakDuration,
+                .width(32.dp).then(input.focusModifier(autoBreakDuration)),
+            value = input.valueFor(autoBreakDuration),
             textStyle = TextStyle(fontSize = 16.sp),
             singleLine = true,
             onValueChange = {
-                if (it.length <= 3 && it.isDigitsOnly()) {
-                    autoBreakDuration = it
-                    if (it.isNotBlank()) {
-                        viewModel.updateAutoBreakDuration(it.toInt())
+                val text = it.text
+                if (text.length <= 3 && text.isDigitsOnly()) {
+                    input.fieldValue = it
+                    if (autoBreakDuration != text) {
+                        autoBreakDuration = text
+                        text.toIntOrNull()?.let(viewModel::updateAutoBreakDuration)
                     }
                 }
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            })
         )
         Text(
             modifier = Modifier,

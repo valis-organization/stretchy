@@ -1,6 +1,8 @@
 package com.example.stretchy.features.createtraining.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.example.stretchy.BuildConfig
 import androidx.lifecycle.viewModelScope
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.features.createtraining.domain.TrainingDomainMapper.toDomain
@@ -103,11 +105,19 @@ class CreateOrEditTrainingViewModel @Inject constructor(
         val state = _uiState.value as? CreateTrainingUiState.Success ?: return
         if (state.isSaving || (finished && !state.saveButtonCanBeClicked)) return
         if (!finished && !state.isTrainingChanged) {
-            _uiState.value = CreateTrainingUiState.Exit
+            _uiState.value = CreateTrainingUiState.Leaving(state, saved = false)
             return
         }
 
-        _uiState.value = state.copy(isSaving = true, saveError = null)
+        val missingName = state.exercisesWithBreaks.indexOfFirst { it.exercise.name.isBlank() }
+        if (finished && missingName >= 0) {
+            viewModelScope.launch {
+                _events.emit(UiEvent.ShowToast("Enter a name for exercise ${missingName + 1}."))
+            }
+            return
+        }
+
+        _uiState.value = state.copy(isSaving = true)
         viewModelScope.launch {
             try {
                 val training = UIDomainMapper.createDomainFromUI(
@@ -118,11 +128,18 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                 ).copy(isFinished = finished)
                 if (state.trainingId == null) createTrainingDomainUseCase(training)
                 else editTrainingDomainUseCase(state.trainingId, training)
-                _uiState.value = CreateTrainingUiState.Done
+                _uiState.value = CreateTrainingUiState.Leaving(state, saved = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                _uiState.value = state.copy(saveError = "Couldn't save this routine. Try again.")
+                _uiState.value = state
+                val message = if (BuildConfig.DEBUG) {
+                    Log.e("RoutineEditor", "Could not save routine", failure)
+                    failure.toString()
+                } else {
+                    "Couldn't save this routine. Try again."
+                }
+                _events.emit(UiEvent.ShowToast(message))
             }
         }
     }
@@ -183,7 +200,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
         currentName: String,
         exerciseList: List<ExercisesWithBreaks>
     ) =
-        currentName.isNotBlank() && exerciseList.size >= 2 && exerciseList[exerciseList.lastIndex].exercise.name.isNotBlank()
+        currentName.isNotBlank() && exerciseList.size >= 2
 
     // ========= NEW DOMAIN-BASED METHODS - Clean Architecture =========
 
@@ -303,7 +320,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
 
                 // Create using domain use case
                 createTrainingDomainUseCase(trainingDomain)
-                _uiState.emit(CreateTrainingUiState.Done)
+                _uiState.value = CreateTrainingUiState.Leaving(currentState, saved = true)
 
             } catch (e: Exception) {
                 _events.emit(UiEvent.ShowErrorDialog("Failed to create training: ${e.message}"))
@@ -335,7 +352,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
 
                 // Edit using domain use case
                 editTrainingDomainUseCase(trainingId, trainingDomain)
-                _uiState.emit(CreateTrainingUiState.Done)
+                _uiState.value = CreateTrainingUiState.Leaving(currentState, saved = true)
 
             } catch (e: Exception) {
                 _events.emit(UiEvent.ShowErrorDialog("Failed to edit training: ${e.message}"))

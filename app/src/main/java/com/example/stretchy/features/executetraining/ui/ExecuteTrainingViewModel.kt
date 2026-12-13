@@ -15,6 +15,8 @@ import com.example.stretchy.features.domain.usecases.FetchTrainingByIdRepoAdapte
 import com.example.stretchy.features.executetraining.sound.data.SoundEvent
 import com.example.stretchy.features.executetraining.ui.data.ExecuteTrainingUiState
 import com.example.stretchy.repository.Activity
+import com.example.stretchy.repository.hasCountdown
+import com.example.stretchy.repository.playableSteps
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -45,6 +47,7 @@ class ExecuteTrainingViewModel internal constructor(
     private val sounds = Channel<SoundEvent>(Channel.UNLIMITED)
     val soundEvents = sounds.receiveAsFlow()
     private var steps = emptyList<Activity>()
+    private var plannedDurationMillis: Long? = null
     private var exercises = emptyList<Int>()
     private var trainingType = TrainingType.BODYWEIGHT
     private val playbackId = UUID.randomUUID().toString()
@@ -74,9 +77,11 @@ class ExecuteTrainingViewModel internal constructor(
                 val id = requireNotNull(savedStateHandle.get<String>("id")?.toLongOrNull())
                 val training = fetchTraining(id)
                 require(training.finished)
-                val lastExercise = training.activities.indexOfLast { it.activityType != ActivityType.BREAK }
-                require(lastExercise >= 0)
-                steps = training.activities.take(lastExercise + 1)
+                steps = training.activities.playableSteps()
+                require(steps.isNotEmpty())
+                if (steps.all { it.hasCountdown }) {
+                    plannedDurationMillis = steps.sumOf { it.duration * 1000L }.takeIf { it > 0 }
+                }
                 exercises = steps.indices.filter { steps[it].activityType != ActivityType.BREAK }
                 trainingId = id
                 trainingName = training.name
@@ -172,7 +177,7 @@ class ExecuteTrainingViewModel internal constructor(
             val zone = TimeZone.getDefault()
             pendingCompletion = TrainingCompletion(
                 playbackId, trainingId, trainingName, trainingType,
-                completedAt, localDate(completedAt, zone), zone.id, elapsedMillis
+                completedAt, localDate(completedAt, zone), zone.id, elapsedMillis, plannedDurationMillis
             )
             pendingSummary = ExecuteTrainingUiState.Completed(
                 convertSecondsToMinutes(elapsedMillis / 1000),

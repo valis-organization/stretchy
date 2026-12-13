@@ -3,6 +3,7 @@ package com.example.stretchy.features.executetraining.ui.data
 import com.example.stretchy.database.data.ActivityType
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.repository.Activity
+import com.example.stretchy.repository.hasCountdown
 
 sealed interface ExecuteTrainingUiState {
     data object Loading : ExecuteTrainingUiState
@@ -20,7 +21,7 @@ sealed interface ExecuteTrainingUiState {
         val nextExerciseName: String?,
         val progress: Float
     ) : ExecuteTrainingUiState {
-        val timed = activity.duration > 0 && activity.activityType != ActivityType.TIMELESS_EXERCISE
+        val timed = activity.hasCountdown
         val isBreak = activity.activityType == ActivityType.BREAK
     }
 

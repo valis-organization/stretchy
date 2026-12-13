@@ -33,6 +33,8 @@ import androidx.navigation.navArgument
 import com.example.stretchy.Screen
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.design.components.StretchingTheme
+import com.example.stretchy.design.components.DesignTheme
+import com.example.stretchy.design.components.ThemeType
 import com.example.stretchy.design.components.TrainingTheme
 import com.example.stretchy.features.createtraining.ui.CreateOrEditTrainingViewModel
 import com.example.stretchy.features.createtraining.ui.composable.NewTrainingEditScreen
@@ -131,15 +133,17 @@ fun MainNavigation(
                         vm.setTrainingType(TrainingType.STRETCH, refresh = saved)
                         if (saved) entry.savedStateHandle["routineSaved"] = false
                     }
-                    TrainingListScreen(
-                        viewModel = vm,
-                        navigationViewModel = navigationViewModel,
-                        onExportClick = { storagePermissionState.requestWrite() },
-                        onImportClick = { storagePermissionState.requestRead() },
-                        trainingType = TrainingType.STRETCH,
-                        history = history,
-                        today = today
-                    )
+                    StretchingTheme {
+                        TrainingListScreen(
+                            viewModel = vm,
+                            navigationViewModel = navigationViewModel,
+                            onExportClick = { storagePermissionState.requestWrite() },
+                            onImportClick = { storagePermissionState.requestRead() },
+                            trainingType = TrainingType.STRETCH,
+                            history = history,
+                            today = today
+                        )
+                    }
                 }
 
                 composable(Screen.TrainingListScreen.route) { entry ->
@@ -149,15 +153,17 @@ fun MainNavigation(
                         vm.setTrainingType(TrainingType.BODYWEIGHT, refresh = saved)
                         if (saved) entry.savedStateHandle["routineSaved"] = false
                     }
-                    TrainingListScreen(
-                        viewModel = vm,
-                        navigationViewModel = navigationViewModel,
-                        onExportClick = { storagePermissionState.requestWrite() },
-                        onImportClick = { storagePermissionState.requestRead() },
-                        trainingType = TrainingType.BODYWEIGHT,
-                        history = history,
-                        today = today
-                    )
+                    TrainingTheme {
+                        TrainingListScreen(
+                            viewModel = vm,
+                            navigationViewModel = navigationViewModel,
+                            onExportClick = { storagePermissionState.requestWrite() },
+                            onImportClick = { storagePermissionState.requestRead() },
+                            trainingType = TrainingType.BODYWEIGHT,
+                            history = history,
+                            today = today
+                        )
+                    }
                 }
 
                 composable(Screen.MetaTrainingScreen.route) {
@@ -173,14 +179,16 @@ fun MainNavigation(
                     )
                 ) {
                     val vm: CreateOrEditTrainingViewModel = hiltViewModel()
-                    NewTrainingEditScreen(
-                        navController = navController,
-                        viewModel = vm,
-                        onSaved = {
-                            navController.previousBackStackEntry?.savedStateHandle?.set("routineSaved", true)
-                            navController.popBackStack()
-                        }
-                    )
+                    StretchingTheme {
+                        NewTrainingEditScreen(
+                            navController = navController,
+                            viewModel = vm,
+                            onSaved = {
+                                navController.previousBackStackEntry?.savedStateHandle?.set("routineSaved", true)
+                                navController.popBackStack()
+                            }
+                        )
+                    }
                 }
 
                 composable(
@@ -198,11 +206,8 @@ fun MainNavigation(
         }
     }
 
-    // Apply appropriate theme based on current route
-    when (currentRoute) {
-        Screen.StretchingListScreen.route -> StretchingTheme { contentUI() }
-        Screen.TrainingListScreen.route -> TrainingTheme { contentUI() }
-        Screen.MetaTrainingScreen.route -> StretchingTheme { contentUI() } // Default to stretching theme for meta training
-        else -> StretchingTheme { contentUI() } // Default theme
-    }
+    DesignTheme(
+        themeType = if (currentRoute == Screen.TrainingListScreen.route) ThemeType.TRAINING else ThemeType.STRETCHING,
+        content = contentUI
+    )
 }

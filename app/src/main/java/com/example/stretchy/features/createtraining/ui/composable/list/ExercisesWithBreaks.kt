@@ -9,6 +9,5 @@ data class ExercisesWithBreaks(
     val exercise: Exercise,
     var nextBreakDuration: Int?,
     var isExpanded: Boolean,
-    val isBreakExpanded: Boolean = false,
     val rowKey: String = UUID.randomUUID().toString()
 )

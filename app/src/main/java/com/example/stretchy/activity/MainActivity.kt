@@ -12,6 +12,7 @@ import com.example.stretchy.features.executetraining.sound.SoundPlayer
 import com.example.stretchy.permission.PermissionManager
 import com.example.stretchy.permission.rememberStoragePermissionState
 import com.example.stretchy.ui.navigation.MainNavigation
+import com.example.stretchy.ui.OutsideTextTapHandler
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import com.example.stretchy.navigation.BottomNavScreen
@@ -61,12 +62,14 @@ class MainActivity : ComponentActivity() {
                 )
             )
 
-            MainNavigation(
-                storagePermissionState = storagePermissionState,
-                soundPlayer = soundPlayer,
-                screens = screens,
-                activity = this
-            )
+            OutsideTextTapHandler {
+                MainNavigation(
+                    storagePermissionState = storagePermissionState,
+                    soundPlayer = soundPlayer,
+                    screens = screens,
+                    activity = this
+                )
+            }
         }
     }
 }

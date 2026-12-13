@@ -1,5 +1,11 @@
 package com.example.stretchy.features.createtraining.ui.composable
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import com.example.stretchy.ui.focusModifier
+import com.example.stretchy.ui.rememberEditableText
+import com.example.stretchy.ui.valueFor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +38,8 @@ fun ExerciseNameControls(
     onNameEntered: (value: String) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
-    var exerciseName = currentName
+    val focusManager = LocalFocusManager.current
+    val input = rememberEditableText(currentName)
     Text(
         modifier = Modifier
             .fillMaxWidth()
@@ -54,17 +61,19 @@ fun ExerciseNameControls(
         BasicTextField(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.Center),
-            value = exerciseName,
+                .align(Alignment.Center).then(input.focusModifier(currentName)),
+            value = input.valueFor(currentName),
             textStyle = TextStyle(fontSize = 16.sp),
             singleLine = true,
             onValueChange = {
-                exerciseName = it
-                onNameEntered(it)
+                input.fieldValue = it
+                if (it.text != currentName) onNameEntered(it.text)
             },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
                 onDone = {
-                    keyboardController?.hide() // Hide the keyboard when the "Done" action is triggered
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
                 }
             )
         )

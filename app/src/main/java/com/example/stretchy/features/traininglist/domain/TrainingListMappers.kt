@@ -5,6 +5,8 @@ import com.example.stretchy.database.data.ActivityType
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.features.traininglist.ui.data.Training
 import com.example.stretchy.repository.Activity
+import com.example.stretchy.repository.hasCountdown
+import com.example.stretchy.repository.playableSteps
 import com.example.stretchy.repository.TrainingWithActivity
 
 fun TrainingWithActivity.toTraining(): Training {
@@ -20,8 +22,8 @@ fun TrainingWithActivity.toTraining(): Training {
 
 fun calculateTrainingDuration(activities: List<Activity>): Int {
     var duration = 0
-    activities.forEach { activity ->
-        duration += if (activity.duration == 0 || activity.activityType == ActivityType.TIMELESS_EXERCISE) {
+    activities.playableSteps().forEach { activity ->
+        duration += if (!activity.hasCountdown) {
             TIMELESS_EXERCISE_ESTIMATED_DURATION_SECS
         } else {
             activity.duration

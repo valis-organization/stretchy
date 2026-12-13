@@ -33,7 +33,7 @@ object ApplicationModule {
     fun provideDataBase(@ApplicationContext context: Context): AppDatabase = Room.databaseBuilder(
         context,
         AppDatabase::class.java, AppDatabase.NAME
-    ).addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8).fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5).build()
+    ).addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9).fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5).build()
 
     @Provides
     fun provideTrainingCompletionDao(db: AppDatabase) = db.trainingCompletionDao()
