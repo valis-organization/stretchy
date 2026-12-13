@@ -37,9 +37,6 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 window.statusBarColor = Color.Transparent.toArgb()
                 window.navigationBarColor = Color.Transparent.toArgb()
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false // Dark status bar content for light themes
-                }
             }
 
             // Remember permission manager & compose state
@@ -67,7 +64,8 @@ class MainActivity : ComponentActivity() {
             MainNavigation(
                 storagePermissionState = storagePermissionState,
                 soundPlayer = soundPlayer,
-                screens = screens
+                screens = screens,
+                activity = this
             )
         }
     }

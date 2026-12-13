@@ -1,4 +1,6 @@
 package com.example.stretchy.ui.screen
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -6,24 +8,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.LocalCafe
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import com.example.stretchy.design.components.StretchingTheme
+import com.example.stretchy.design.components.EditableName
+import com.example.stretchy.design.components.SwipeToDelete
 
 // Compact exercise widget state
 data class ExerciseWidgetState(
@@ -33,14 +36,15 @@ data class ExerciseWidgetState(
     val availableTimes: List<Int> = listOf(1, 30, 45, 60, 90),
     val customTimeSeconds: Float = 30f,
     val isTimelessExercise: Boolean = false,
-    val breakTimeSeconds: Int = 10,
+    val breakTimeSeconds: Int? = null,
     val availableBreakTimes: List<Int> = listOf(5, 10, 15, 30, 60),
-    val customBreakTimeSeconds: Float = 10f,
     val isBreakExpanded: Boolean = false,
     val isExpanded: Boolean = false,
-    val accentColor: Color = Color(0xFF4CAF50)
+    val accentColor: Color = Color(0xFF4CAF50),
+    val rowKey: String = id.toString()
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TimeSelectionWidget(
     availableTimes: List<Int>,
@@ -51,14 +55,17 @@ private fun TimeSelectionWidget(
     modifier: Modifier = Modifier,
     showTimelessOption: Boolean = false,
     isTimeless: Boolean = false,
-    onTimelessToggle: (() -> Unit)? = null
+    onTimelessToggle: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    leading: @Composable () -> Unit = {}
 ) {
     Column(modifier = modifier) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            leading()
             availableTimes.forEach { time ->
                 TimeButton(
                     isSelected = if (showTimelessOption) {
@@ -72,7 +79,8 @@ private fun TimeSelectionWidget(
                     modifier = Modifier
                         .height(24.dp)
                         .defaultMinSize(minWidth = 36.dp),
-                    time = time
+                    time = time,
+                    enabled = enabled
                 )
             }
 
@@ -84,7 +92,8 @@ private fun TimeSelectionWidget(
                     modifier = Modifier
                         .height(24.dp)
                         .defaultMinSize(minWidth = 36.dp),
-                    isIcon = true
+                    isIcon = true,
+                    enabled = enabled
                 )
             }
         }
@@ -95,7 +104,8 @@ private fun TimeSelectionWidget(
         if (!showTimelessOption || !isTimeless) {
             Column {
                 Slider(
-                    value = selectedTime,
+                    value = selectedTime.coerceIn(1f, 120f),
+                    enabled = enabled,
                     onValueChange = onCustomTimeChanged,
                     valueRange = 1f..120f,
                     modifier = Modifier.fillMaxWidth(),
@@ -119,97 +129,57 @@ fun ExerciseWidget(
     modifier: Modifier = Modifier,
     numberCircleSize: Dp = 18.5.dp,
     onDelete: (() -> Unit)? = null,
-    onEditName: (() -> Unit)? = null) {
-    // constrain card width so it doesn't stretch full width and center it via parent Box
-    Card(
-        modifier = modifier
-            .wrapContentWidth(align = Alignment.CenterHorizontally)
-            .widthIn(max = 340.dp)
-            .wrapContentHeight(),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(modifier = Modifier.wrapContentWidth().height(IntrinsicSize.Min)) {
-            // left accent line
-            Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(state.accentColor))
-            // content
-            Column(modifier = Modifier.padding(8.dp)) {
+    enabled: Boolean = true
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val card: @Composable (Modifier) -> Unit = { cardModifier ->
+        Card(
+            modifier = cardModifier,
+            shape = shape,
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                Modifier.animateContentSize().padding(horizontal = 10.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onStateChange(state.copy(
-                                isExpanded = !state.isExpanded,
-                            ))
-                        }
-                        .padding(vertical = 2.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // drag handle (six dots)
-                    Icon(
-                        imageVector = Icons.Default.DragHandle,
-                        contentDescription = "Reorder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    // colored number circle
                     Box(
-                        modifier = Modifier
-                            .size(numberCircleSize)
-                            .background(color = state.accentColor.copy(alpha = 0.12f), shape = CircleShape),
+                        Modifier.size(numberCircleSize)
+                            .background(state.accentColor.copy(alpha = 0.14f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = state.id.toString(),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = state.accentColor,
-                            maxLines = 1,
-                            lineHeight = 10.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
+                        Text(state.id.toString(), fontSize = 10.sp, maxLines = 1)
                     }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = state.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
+                    EditableName(
+                        state.title, "Exercise ${state.id}",
+                        onChange = { onStateChange(state.copy(title = it)) },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
                     )
-
-                    onEditName?.let { editName ->
-                        IconButton(onClick = editName) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Exercise Name")
-                        }
-                    }
-
-                    // Delete button (only show when onDelete is provided)
-                    onDelete?.let { deleteCallback ->
-                        IconButton(
-                            onClick = deleteCallback,
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Delete Exercise",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    Row(
+                        Modifier.clickable(enabled = enabled, onClickLabel = "Exercise time settings") {
+                            onStateChange(state.copy(isExpanded = !state.isExpanded))
+                        }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (state.isTimelessExercise) {
+                            Icon(Icons.Default.AllInclusive, "No countdown", Modifier.size(18.dp))
+                        } else {
+                            Icon(Icons.Default.AccessTime, null, Modifier.size(16.dp))
+                            Text("${state.selectedTimeSeconds}s", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
                 if (state.isExpanded) {
                     TimeSelectionWidget(
                         availableTimes = state.availableTimes,
-                        selectedTime = state.customTimeSeconds,
+                        selectedTime = state.customTimeSeconds.takeIf { it > 0 } ?: 30f,
                         onTimeSelected = { time ->
                             onStateChange(state.copy(
                                 selectedTimeSeconds = time,
@@ -217,86 +187,84 @@ fun ExerciseWidget(
                                 isTimelessExercise = false
                             ))
                         },
-                        onCustomTimeChanged = { new ->
-                            val rounded = new.toInt()
-                            onStateChange(state.copy(
-                                customTimeSeconds = new,
-                                selectedTimeSeconds = rounded
-                            ))
+                        onCustomTimeChanged = { time ->
+                            onStateChange(state.copy(customTimeSeconds = time, selectedTimeSeconds = time.toInt()))
                         },
                         accentColor = state.accentColor,
                         showTimelessOption = true,
                         isTimeless = state.isTimelessExercise,
+                        enabled = enabled,
                         onTimelessToggle = {
-                            onStateChange(state.copy(isTimelessExercise = !state.isTimelessExercise))
+                            onStateChange(state.copy(
+                                isTimelessExercise = !state.isTimelessExercise,
+                                selectedTimeSeconds = state.selectedTimeSeconds.takeIf { it > 0 } ?: 30
+                            ))
                         }
                     )
-                } else {
-                    // collapsed: show time with clock icon
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AccessTime,
-                            contentDescription = "Time",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "${state.selectedTimeSeconds}s", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+    if (onDelete == null) card(modifier)
+    else SwipeToDelete(shape, "Delete exercise", onDelete, modifier, enabled, card)
+}
+
+@Composable
+internal fun ExerciseBreakPanel(
+    state: ExerciseWidgetState,
+    enabled: Boolean = true,
+    onStateChange: (ExerciseWidgetState) -> Unit
+) {
+    val duration = state.breakTimeSeconds
+    val blue = Color(0xFF1976D2)
+    Column(
+        Modifier.fillMaxWidth().animateContentSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            Modifier.clickable(enabled = enabled, onClickLabel = "Break settings", role = Role.Button) {
+                onStateChange(state.copy(isBreakExpanded = !state.isBreakExpanded))
+            }.padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BreakCup(duration == null, blue, when (duration) {
+                null -> "No break"
+                0 -> "Break, resume manually"
+                else -> "Timed break"
+            })
+            when {
+                duration == 0 -> Icon(Icons.Default.TouchApp, null, Modifier.size(13.dp), tint = blue)
+                duration != null -> Text("${duration}s", color = blue, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (state.isBreakExpanded) {
+            TimeSelectionWidget(
+                availableTimes = state.availableBreakTimes,
+                selectedTime = duration?.toFloat() ?: 0f,
+                onTimeSelected = { onStateChange(state.copy(breakTimeSeconds = it)) },
+                onCustomTimeChanged = { onStateChange(state.copy(breakTimeSeconds = it.toInt())) },
+                accentColor = blue,
+                enabled = enabled,
+                leading = {
+                    Box(Modifier.clickable(enabled = enabled, role = Role.Button) {
+                        onStateChange(state.copy(breakTimeSeconds = null))
+                    }.padding(horizontal = 6.dp, vertical = 3.dp)) {
+                        BreakCup(true, blue, "Remove break")
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
+            )
+        }
+    }
+}
 
-                // subtle separator between main area and break
-                HorizontalDivider(modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 1.dp), color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
-
-                // break row with coffee icon - clickable to expand break settings
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            onClickLabel = "Expand break settings"
-                        ) {
-                            onStateChange(state.copy(
-                                isBreakExpanded = !state.isBreakExpanded,
-                            ))
-                        }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocalCafe,
-                        contentDescription = "Break",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "${state.breakTimeSeconds}s break", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                // break time selection when expanded
-                if (state.isBreakExpanded) {
-                    TimeSelectionWidget(
-                        availableTimes = state.availableBreakTimes,
-                        selectedTime = state.customBreakTimeSeconds,
-                        onTimeSelected = { time ->
-                            onStateChange(state.copy(
-                                breakTimeSeconds = time,
-                                customBreakTimeSeconds = time.toFloat()
-                            ))
-                        },
-                        onCustomTimeChanged = { new ->
-                            val rounded = new.toInt()
-                            onStateChange(state.copy(
-                                customBreakTimeSeconds = new,
-                                breakTimeSeconds = rounded
-                            ))
-                        },
-                        accentColor = state.accentColor,
-                        showTimelessOption = false
-                    )
-                }
+@Composable
+private fun BreakCup(crossedOut: Boolean, tint: Color, description: String) {
+    Box {
+        Icon(Icons.Default.LocalCafe, description, Modifier.size(18.dp), tint = tint)
+        if (crossedOut) {
+            Canvas(Modifier.matchParentSize()) {
+                drawLine(tint, Offset(0f, size.height), Offset(size.width, 0f), 1.5.dp.toPx())
             }
         }
     }
@@ -308,7 +276,8 @@ private fun TimeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     time: Int? = null,
-    isIcon: Boolean = false
+    isIcon: Boolean = false,
+    enabled: Boolean = true
 ) {
     // slightly darker primary for stronger selected visual
     val primary = MaterialTheme.colorScheme.primary
@@ -330,7 +299,7 @@ private fun TimeButton(
             .height(24.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .clickable { onClick() }
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp), // only horizontal padding; vertical centering via fixed height
         contentAlignment = Alignment.Center
     ) {
@@ -359,9 +328,9 @@ fun EditActivityScreen(modifier: Modifier = Modifier) {
     var exercises by remember {
         mutableStateOf(
             listOf(
-                ExerciseWidgetState(id = 1, title = "Neck Rolls", selectedTimeSeconds = 30, customTimeSeconds = 30f, isTimelessExercise = false, breakTimeSeconds = 10, customBreakTimeSeconds = 10f, isBreakExpanded = false, isExpanded = false, accentColor = Color(0xFF4CAF50)),
-                ExerciseWidgetState(id = 2, title = "Shoulder Stretch", selectedTimeSeconds = 60, customTimeSeconds = 60f, isTimelessExercise = false, breakTimeSeconds = 15, customBreakTimeSeconds = 15f, isBreakExpanded = false, isExpanded = true, accentColor = Color(0xFF66BB6A)),
-                ExerciseWidgetState(id = 3, title = "Deep Breathing", selectedTimeSeconds = 45, customTimeSeconds = 45f, isTimelessExercise = true, breakTimeSeconds = 5, customBreakTimeSeconds = 5f, isBreakExpanded = true, isExpanded = false, accentColor = Color(0xFF81C784))
+                ExerciseWidgetState(id = 1, title = "Neck Rolls", selectedTimeSeconds = 30, customTimeSeconds = 30f, isTimelessExercise = false, breakTimeSeconds = 10, isBreakExpanded = false, isExpanded = false, accentColor = Color(0xFF4CAF50)),
+                ExerciseWidgetState(id = 2, title = "Shoulder Stretch", selectedTimeSeconds = 60, customTimeSeconds = 60f, isTimelessExercise = false, breakTimeSeconds = 15, isBreakExpanded = false, isExpanded = true, accentColor = Color(0xFF66BB6A)),
+                ExerciseWidgetState(id = 3, title = "Deep Breathing", selectedTimeSeconds = 45, customTimeSeconds = 45f, isTimelessExercise = true, breakTimeSeconds = 5, isBreakExpanded = true, isExpanded = false, accentColor = Color(0xFF81C784))
             )
         )
     }

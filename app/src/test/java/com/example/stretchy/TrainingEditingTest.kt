@@ -2,6 +2,11 @@ package com.example.stretchy
 
 import com.example.stretchy.database.data.ActivityType
 import com.example.stretchy.database.data.TrainingType
+import com.example.stretchy.features.domain.usecases.CreateTrainingDomainUseCase
+import com.example.stretchy.features.domain.usecases.CopyTrainingRepoAdapter
+import com.example.stretchy.features.createtraining.domain.UIDomainMapper
+import com.example.stretchy.features.createtraining.ui.composable.list.ExercisesWithBreaks
+import com.example.stretchy.features.createtraining.ui.data.Exercise
 import com.example.stretchy.features.domain.usecases.EditTrainingDomainUseCase
 import com.example.stretchy.features.domain.usecases.FetchTrainingDomainUseCase
 import com.example.stretchy.repository.Activity
@@ -50,7 +55,52 @@ class TrainingEditingTest {
         assertEquals(listOf(0, 1, 2, 3), repository.getTrainingWithActivitiesById(0L).activities.map { it.activityOrder })
     }
 
+    @Test
+    fun draftRetainsAllBreakStatesAndCanBePublishedUnderTheSameId() = runTest {
+        val repository = FirstRoutineRepository()
+        val fetch = FetchTrainingDomainUseCase(repository)
+        val edit = EditTrainingDomainUseCase(repository)
+        val durations = listOf(null, 0, 23)
+        val uiExercises = durations.mapIndexed { index, duration ->
+            ExercisesWithBreaks(
+                listId = index,
+                exercise = Exercise(name = "Exercise $index", duration = 30),
+                nextBreakDuration = duration,
+                isExpanded = false
+            )
+        }
+        val draft = UIDomainMapper.createDomainFromUI(0L, "", uiExercises, TrainingType.STRETCH)
+            .copy(isFinished = false)
+        edit(0L, draft)
+
+        val reloaded = fetch(0L)
+        assertEquals(false, reloaded.isFinished)
+        assertEquals("", reloaded.name)
+        assertEquals(durations, reloaded.exercisesWithBreaks.map { it.breakAfter?.duration })
+
+        edit(0L, reloaded.copy(name = "Ready", isFinished = true))
+        assertEquals(0L, fetch(0L).id)
+        assertTrue(fetch(0L).isFinished)
+    }
+
+    @Test
+    fun incompleteDraftCanBeCreatedAndCopiesKeepSourceStatus() = runTest {
+        val repository = FirstRoutineRepository()
+        val fetch = FetchTrainingDomainUseCase(repository)
+        val copy = CopyTrainingRepoAdapter(repository)
+        copy(0L)
+        assertTrue(repository.added.last().finished)
+
+        val draft = fetch(0L).copy(id = null, name = "", exercisesWithBreaks = emptyList(), isFinished = false)
+        CreateTrainingDomainUseCase(repository)(draft)
+        assertEquals(draft, fetch(2L).copy(id = null))
+        copy(2L)
+        assertEquals(false, repository.added.last().finished)
+        assertTrue(repository.added.last().activities.isEmpty())
+    }
+
     private class FirstRoutineRepository : Repository {
+        val added = mutableListOf<TrainingWithActivity>()
         private var routine = TrainingWithActivity(
             "First routine",
             TrainingType.STRETCH,
@@ -64,8 +114,7 @@ class TrainingEditingTest {
         ).apply { id = 0L }
 
         override suspend fun getTrainingWithActivitiesById(id: Long): TrainingWithActivity {
-            assertEquals(0L, id)
-            return routine
+            return if (id == 0L) routine else added[(id - 1).toInt()]
         }
 
         override suspend fun editTrainingWithActivities(trainingId: Long, editedTraining: TrainingWithActivity) {
@@ -74,7 +123,10 @@ class TrainingEditingTest {
         }
 
         override suspend fun getTrainingsWithActivities() = error("Unused")
-        override suspend fun addTrainingWithActivities(training: TrainingWithActivity) = error("Unused")
+        override suspend fun addTrainingWithActivities(training: TrainingWithActivity) {
+            training.id = added.size.toLong() + 1
+            added += training
+        }
         override suspend fun deleteTrainingById(trainingId: Long) = error("Unused")
         override suspend fun findOrCreateBreakWorkout(durationSeconds: Int) = error("Unused")
     }

@@ -17,7 +17,9 @@ import com.example.stretchy.design.components.toActivityItem
 import com.example.stretchy.features.traininglist.ui.TrainingListViewModel
 import com.example.stretchy.features.traininglist.ui.data.TrainingListUiState
 import com.example.stretchy.navigation.NavigationViewModel
-import com.example.stretchy.Screen
+import com.example.stretchy.database.entity.TrainingCompletion
+import com.example.stretchy.features.history.mostUsedTrainingIds
+import com.example.stretchy.features.history.stretchStreak
 
 @Composable
 fun TrainingListScreen(
@@ -25,21 +27,35 @@ fun TrainingListScreen(
     navigationViewModel: NavigationViewModel,
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
-    trainingType: TrainingType
+    trainingType: TrainingType,
+    history: List<TrainingCompletion>,
+    today: String
 ) {
+    val streak = if (trainingType == TrainingType.STRETCH) stretchStreak(history, today) else 0
     when (val state = viewModel.uiState.collectAsState().value) {
         is TrainingListUiState.Loaded -> {
+            val activities = state.trainings.map { it.toActivityItem() }
+            val playable = activities.filter { !it.isDraft && it.sets > 0 }.associateBy { it.id.toLong() }
             ActivityListScreen(
-                activities = state.trainings.map { it.toActivityItem() },
+                activities = activities,
+                mostUsed = mostUsedTrainingIds(history, trainingType, playable.keys).map(playable::getValue),
+                stretchStreak = streak,
                 trainingType = trainingType,
                 onAdd = {
                     navigationViewModel.navigateToCreateTraining(trainingType = trainingType.toString())
                 },
                 onActivityClick = { activityItem ->
-                    navigationViewModel.navigateToExecuteTraining(activityItem.id)
+                    if (activityItem.isDraft) {
+                        navigationViewModel.navigateToEditTraining(activityItem.id, trainingType.toString())
+                    } else {
+                        navigationViewModel.navigateToExecuteTraining(activityItem.id)
+                    }
                 },
                 onActivityEdit = { activityItem ->
                     navigationViewModel.navigateToEditTraining(trainingId = activityItem.id, trainingType = trainingType.toString())
+                },
+                onActivityCopy = { item ->
+                    state.trainings.find { it.id == item.id }?.let(viewModel::copyTraining)
                 },
                 onActivityDelete = { activityItem ->
                     // Find the Training object from the state
@@ -63,6 +79,7 @@ fun TrainingListScreen(
         is TrainingListUiState.Empty -> {
              ActivityListScreen(
                 activities = emptyList(),
+                stretchStreak = streak,
                 trainingType = trainingType,
                 onAdd = {
                     navigationViewModel.navigateToCreateTraining(trainingType = trainingType.toString())

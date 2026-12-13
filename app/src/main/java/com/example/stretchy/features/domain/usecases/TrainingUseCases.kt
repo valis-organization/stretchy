@@ -47,7 +47,7 @@ class CopyTrainingRepoAdapter(private val repository: Repository) {
             TrainingWithActivity(
                 training.name + copySuffix,
                 training.trainingType,
-                true,
+                training.finished,
                 training.activities
             )
         )

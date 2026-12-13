@@ -1,8 +1,23 @@
 package com.example.stretchy.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.activity.ComponentActivity
+import com.example.stretchy.design.components.activityListTopTint
+import com.example.stretchy.features.history.TrainingHistoryViewModel
+import com.example.stretchy.features.history.currentLocalDate
+import com.example.stretchy.ui.screen.MetaTrainingBottomBarScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,11 +61,15 @@ import com.example.stretchy.permission.StoragePermissionState
 fun MainNavigation(
     storagePermissionState: StoragePermissionState,
     soundPlayer: SoundPlayer,
-    screens: List<BottomNavScreen>
+    screens: List<BottomNavScreen>,
+    activity: ComponentActivity
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val historyViewModel: TrainingHistoryViewModel = hiltViewModel()
+    val history by historyViewModel.history.collectAsState(initial = emptyList())
+    val today = currentLocalDate(activity.lifecycle)
 
     // Centralized navigation handler
     val navigationViewModel: NavigationViewModel = viewModel()
@@ -66,7 +85,23 @@ fun MainNavigation(
     }
 
     val contentUI: @Composable () -> Unit = {
+        val colors = MaterialTheme.colorScheme
+        val topColor = when (currentRoute) {
+            Screen.StretchingListScreen.route, null ->
+                activityListTopTint(TrainingType.STRETCH).compositeOver(colors.background)
+            Screen.TrainingListScreen.route ->
+                activityListTopTint(TrainingType.BODYWEIGHT).compositeOver(colors.background)
+            Screen.ExerciseCreatorScreen.route -> colors.surface
+            else -> colors.background
+        }
+        val view = LocalView.current
+        SideEffect {
+            WindowCompat.getInsetsController(activity.window, view)
+                .isAppearanceLightStatusBars = topColor.luminance() > 0.179f
+        }
         Scaffold(
+            containerColor = topColor,
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             bottomBar = {
                 AppBottomBar(
                     shouldShowBottomBar = shouldShowBottomBar,
@@ -87,7 +122,7 @@ fun MainNavigation(
                 startDestination = Screen.StretchingListScreen.route,
                 modifier = Modifier
                     .padding(innerPadding)
-                    .statusBarsPadding()
+                    .consumeWindowInsets(innerPadding)
             ) {
                 composable(Screen.StretchingListScreen.route) { entry ->
                     val vm: TrainingListViewModel = hiltViewModel()
@@ -101,7 +136,9 @@ fun MainNavigation(
                         navigationViewModel = navigationViewModel,
                         onExportClick = { storagePermissionState.requestWrite() },
                         onImportClick = { storagePermissionState.requestRead() },
-                        trainingType = TrainingType.STRETCH
+                        trainingType = TrainingType.STRETCH,
+                        history = history,
+                        today = today
                     )
                 }
 
@@ -117,12 +154,14 @@ fun MainNavigation(
                         navigationViewModel = navigationViewModel,
                         onExportClick = { storagePermissionState.requestWrite() },
                         onImportClick = { storagePermissionState.requestRead() },
-                        trainingType = TrainingType.BODYWEIGHT
+                        trainingType = TrainingType.BODYWEIGHT,
+                        history = history,
+                        today = today
                     )
                 }
 
                 composable(Screen.MetaTrainingScreen.route) {
-                    // MetaTrainingBottomBarScreen removed as requested
+                    MetaTrainingBottomBarScreen(history, today)
                 }
 
                 // Full-screen Routes (no bottom bar)

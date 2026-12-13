@@ -1,5 +1,6 @@
 package com.example.stretchy.features.createtraining.ui.composable
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -7,7 +8,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -25,10 +25,12 @@ fun NewTrainingEditScreen(
     onSaved: () -> Unit = { navController.popBackStack() }
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showExerciseNameEditDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var editingExerciseIndex by remember { mutableStateOf(-1) }
-    var deletingExerciseIndex by remember { mutableStateOf(-1) }
+    var deletingExerciseKey by remember { mutableStateOf<String?>(null) }
+
+    val onBack = { viewModel.saveTraining(finished = false) }
+    BackHandler(enabled = uiState is CreateTrainingUiState.Success || uiState == CreateTrainingUiState.Done) {
+        onBack()
+    }
 
     when (val state = uiState) {
         is CreateTrainingUiState.Success -> {
@@ -36,12 +38,12 @@ fun NewTrainingEditScreen(
             val exerciseWidgetStates = state.exercisesWithBreaks.mapIndexed { index, exerciseWithBreak ->
                 ExerciseWidgetState(
                     id = index + 1,
-                    title = exerciseWithBreak.exercise.name.ifEmpty { "Exercise ${index + 1}" },
+                    title = exerciseWithBreak.exercise.name,
+                    rowKey = exerciseWithBreak.rowKey,
                     selectedTimeSeconds = exerciseWithBreak.exercise.duration,
                     customTimeSeconds = exerciseWithBreak.exercise.duration.toFloat(),
                     isTimelessExercise = exerciseWithBreak.exercise.duration <= 0,
-                    breakTimeSeconds = exerciseWithBreak.nextBreakDuration ?: 0,
-                    customBreakTimeSeconds = (exerciseWithBreak.nextBreakDuration ?: 0).toFloat(),
+                    breakTimeSeconds = exerciseWithBreak.nextBreakDuration,
                     isBreakExpanded = exerciseWithBreak.isBreakExpanded,
                     isExpanded = exerciseWithBreak.isExpanded,
                     accentColor = generateExerciseColor(index)
@@ -51,112 +53,69 @@ fun NewTrainingEditScreen(
             TrainingEditScreen(
                 trainingName = state.currentName,
                 exercises = exerciseWidgetStates,
-                onBackClick = {
-                    navController.popBackStack()
-                },
+                onBackClick = onBack,
                 onTrainingNameEdit = { newName ->
                     viewModel.setTrainingName(newName)
                 },
-                onExerciseStateChange = { index, newState ->
-                    // Convert back to ExercisesWithBreaks and update
-                    val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
-                    if (index < currentExercises.size) {
-                        val updatedExercise = currentExercises[index].copy(
-                            exercise = currentExercises[index].exercise.copy(
-                                duration = if (newState.isTimelessExercise) 0 else newState.selectedTimeSeconds
-                            ),
-                            nextBreakDuration = if (newState.breakTimeSeconds == (currentExercises[index].nextBreakDuration ?: 0)) {
-                                currentExercises[index].nextBreakDuration
-                            } else newState.breakTimeSeconds.takeIf { it > 0 },
-                            isExpanded = newState.isExpanded,
-                            isBreakExpanded = newState.isBreakExpanded
-                        )
-                        currentExercises[index] = updatedExercise
-                        viewModel.setExercises(currentExercises)
+                onExerciseStateChange = { key, newState ->
+                    val current = (viewModel.uiState.value as? CreateTrainingUiState.Success)
+                    if (current != null) {
+                        viewModel.setExercises(current.exercisesWithBreaks.map { row ->
+                            if (row.rowKey != key) row else row.copy(
+                                exercise = row.exercise.copy(
+                                    name = newState.title,
+                                    duration = if (newState.isTimelessExercise) 0 else newState.selectedTimeSeconds
+                                ),
+                                nextBreakDuration = newState.breakTimeSeconds,
+                                isExpanded = newState.isExpanded,
+                                isBreakExpanded = newState.isBreakExpanded
+                            )
+                        })
                     }
                 },
                 onAddExercise = {
-                    // Add a new exercise
-                    val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
-                    val newExercise = ExercisesWithBreaks(
-                        listId = currentExercises.size,
-                        exercise = Exercise(
-                            name = "New Exercise",
-                            duration = 30
-                        ),
-                        nextBreakDuration = viewModel.getAutoBreakDuration(),
-                        isExpanded = true
-                    )
-                    currentExercises.add(newExercise)
-                    viewModel.setExercises(currentExercises)
-                },
-                onDeleteExercise = { index ->
-                    // Show confirmation dialog before deleting
-                    deletingExerciseIndex = index
-                    showDeleteConfirmDialog = true
-                },
-                onEditExerciseName = { index ->
-                    editingExerciseIndex = index
-                    showExerciseNameEditDialog = true
-                },
-                onSave = {
-                    val draft = viewModel.uiState.value as? CreateTrainingUiState.Success
-                    if (draft?.editingTraining == true) {
-                        viewModel.editTraining(viewModel.trainingId, draft.exercisesWithBreaks)
-                    } else if (draft != null) {
-                        viewModel.createTraining(draft.exercisesWithBreaks)
+                    val current = (viewModel.uiState.value as? CreateTrainingUiState.Success)
+                    if (current != null) {
+                        viewModel.setExercises(current.exercisesWithBreaks + ExercisesWithBreaks(
+                            listId = current.exercisesWithBreaks.size,
+                            exercise = Exercise(name = "New Exercise", duration = 30),
+                            nextBreakDuration = null,
+                            isExpanded = false
+                        ))
                     }
                 },
-                canSave = state.saveButtonCanBeClicked,
-                isEditing = state.editingTraining
+                onDeleteExercise = { deletingExerciseKey = it },
+                onSave = { viewModel.saveTraining(finished = true) },
+                canSave = state.saveButtonCanBeClicked && !state.isSaving,
+                isEditing = state.editingTraining,
+                isSaving = state.isSaving
             )
 
-
-            // Exercise Name Edit Dialog
-            if (showExerciseNameEditDialog && editingExerciseIndex >= 0 && editingExerciseIndex < state.exercisesWithBreaks.size) {
-                ExerciseNameEditDialog(
-                    currentName = state.exercisesWithBreaks[editingExerciseIndex].exercise.name,
-                    onDismiss = {
-                        showExerciseNameEditDialog = false
-                        editingExerciseIndex = -1
-                    },
-                    onConfirm = { newName ->
-                        val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
-                        val updatedExercise = currentExercises[editingExerciseIndex].copy(
-                            exercise = currentExercises[editingExerciseIndex].exercise.copy(name = newName)
-                        )
-                        currentExercises[editingExerciseIndex] = updatedExercise
-                        viewModel.setExercises(currentExercises)
-                        showExerciseNameEditDialog = false
-                        editingExerciseIndex = -1
-                    }
-                )
+            state.saveError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 16.dp, top = 48.dp))
             }
 
-            // Delete Confirmation Dialog
-            if (showDeleteConfirmDialog && deletingExerciseIndex >= 0 && deletingExerciseIndex < state.exercisesWithBreaks.size) {
+
+            val target = state.exercisesWithBreaks.find { it.rowKey == deletingExerciseKey }
+            if (target != null) {
+                val position = state.exercisesWithBreaks.indexOf(target) + 1
                 DeleteConfirmationDialog(
-                    exerciseName = state.exercisesWithBreaks[deletingExerciseIndex].exercise.name.ifEmpty { "Exercise ${deletingExerciseIndex + 1}" },
-                    onDismiss = {
-                        showDeleteConfirmDialog = false
-                        deletingExerciseIndex = -1
-                    },
+                    exerciseName = target.exercise.name.ifBlank { "Exercise $position" },
+                    onDismiss = { deletingExerciseKey = null },
                     onConfirm = {
-                        // Delete exercise at index
-                        val currentExercises = (viewModel.uiState.value as CreateTrainingUiState.Success).exercisesWithBreaks.toMutableList()
-                        if (deletingExerciseIndex < currentExercises.size && currentExercises.size > 1) {
-                            currentExercises.removeAt(deletingExerciseIndex)
-                            // Update listIds to maintain consistency
-                            val updatedExercises = currentExercises.mapIndexed { newIndex, exercise ->
-                                exercise.copy(listId = newIndex)
-                            }
-                            viewModel.setExercises(updatedExercises)
+                        val current = viewModel.uiState.value as? CreateTrainingUiState.Success
+                        if (current != null) {
+                            viewModel.setExercises(current.exercisesWithBreaks
+                                .filterNot { it.rowKey == target.rowKey }
+                                .mapIndexed { index, exercise -> exercise.copy(listId = index) })
                         }
-                        showDeleteConfirmDialog = false
-                        deletingExerciseIndex = -1
+                        deletingExerciseKey = null
                     }
                 )
             }
+        }
+        CreateTrainingUiState.Exit -> {
+            LaunchedEffect(Unit) { navController.popBackStack() }
         }
         is CreateTrainingUiState.Done -> {
             LaunchedEffect(Unit) { onSaved() }
@@ -207,47 +166,6 @@ private fun DeleteConfirmationDialog(
         }
     )
 }
-
-@Composable
-private fun ExerciseNameEditDialog(
-    currentName: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    var textFieldValue by remember { mutableStateOf(TextFieldValue(currentName)) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit Exercise Name") },
-        text = {
-            Column {
-                Text("Enter a new name for this exercise:")
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = textFieldValue,
-                    onValueChange = { textFieldValue = it },
-                    label = { Text("Exercise Name") },
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(textFieldValue.text) },
-                enabled = textFieldValue.text.isNotBlank()
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
-
-
 
 // Generate colors for exercises
 private fun generateExerciseColor(index: Int): Color {

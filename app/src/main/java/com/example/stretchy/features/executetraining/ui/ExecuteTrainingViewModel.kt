@@ -4,6 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.stretchy.common.convertSecondsToMinutes
+import com.example.stretchy.database.dao.TrainingCompletionDao
+import com.example.stretchy.database.entity.TrainingCompletion
+import com.example.stretchy.features.history.localDate
+import java.util.TimeZone
+import java.util.UUID
 import com.example.stretchy.database.data.ActivityType
 import com.example.stretchy.database.data.TrainingType
 import com.example.stretchy.features.domain.usecases.FetchTrainingByIdRepoAdapter
@@ -25,11 +30,16 @@ import kotlinx.coroutines.launch
 class ExecuteTrainingViewModel internal constructor(
     fetchTraining: FetchTrainingByIdRepoAdapter,
     savedStateHandle: SavedStateHandle,
-    private val now: () -> Long
+    private val now: () -> Long,
+    private val recordCompletion: suspend (TrainingCompletion) -> Unit,
+    private val wallTime: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     @Inject
-    constructor(fetchTraining: FetchTrainingByIdRepoAdapter, savedStateHandle: SavedStateHandle) :
-        this(fetchTraining, savedStateHandle, { System.nanoTime() / 1_000_000 })
+    constructor(
+        fetchTraining: FetchTrainingByIdRepoAdapter,
+        savedStateHandle: SavedStateHandle,
+        completionDao: TrainingCompletionDao
+    ) : this(fetchTraining, savedStateHandle, { System.nanoTime() / 1_000_000 }, completionDao::record)
     private val state = MutableStateFlow<ExecuteTrainingUiState>(ExecuteTrainingUiState.Loading)
     val uiState = state.asStateFlow()
     private val sounds = Channel<SoundEvent>(Channel.UNLIMITED)
@@ -37,6 +47,11 @@ class ExecuteTrainingViewModel internal constructor(
     private var steps = emptyList<Activity>()
     private var exercises = emptyList<Int>()
     private var trainingType = TrainingType.BODYWEIGHT
+    private val playbackId = UUID.randomUUID().toString()
+    private var trainingId = -1L
+    private var trainingName = ""
+    private var pendingCompletion: TrainingCompletion? = null
+    private var pendingSummary: ExecuteTrainingUiState.Completed? = null
     private var index = 0
     private var countdown: Job? = null
     private var deadline = 0L
@@ -48,10 +63,13 @@ class ExecuteTrainingViewModel internal constructor(
             try {
                 val id = requireNotNull(savedStateHandle.get<String>("id")?.toLongOrNull())
                 val training = fetchTraining(id)
+                require(training.finished)
                 val lastExercise = training.activities.indexOfLast { it.activityType != ActivityType.BREAK }
                 require(lastExercise >= 0)
                 steps = training.activities.take(lastExercise + 1)
                 exercises = steps.indices.filter { steps[it].activityType != ActivityType.BREAK }
+                trainingId = id
+                trainingName = training.name
                 trainingType = training.trainingType
                 enterStep(0, start = false)
             } catch (cancelled: CancellationException) {
@@ -130,11 +148,38 @@ class ExecuteTrainingViewModel internal constructor(
             enterStep(index + 1, start = true)
         } else {
             countdown?.cancel()
-            state.value = ExecuteTrainingUiState.Completed(
+            val completedAt = wallTime()
+            val zone = TimeZone.getDefault()
+            pendingCompletion = TrainingCompletion(
+                playbackId, trainingId, trainingName, trainingType,
+                completedAt, localDate(completedAt, zone), zone.id
+            )
+            pendingSummary = ExecuteTrainingUiState.Completed(
                 convertSecondsToMinutes((now() - openedAt) / 1000),
                 exercises.size
             )
-            sounds.trySend(SoundEvent.TrainingCompletedEvent())
+            saveCompletion()
+        }
+    }
+
+    fun retryCompletion() {
+        if (state.value == ExecuteTrainingUiState.CompletionSaveError) saveCompletion()
+    }
+
+    private fun saveCompletion() {
+        val completion = requireNotNull(pendingCompletion)
+        val summary = requireNotNull(pendingSummary)
+        state.value = ExecuteTrainingUiState.SavingCompletion
+        viewModelScope.launch {
+            try {
+                recordCompletion(completion)
+                state.value = summary
+                sounds.trySend(SoundEvent.TrainingCompletedEvent())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                state.value = ExecuteTrainingUiState.CompletionSaveError
+            }
         }
     }
 }

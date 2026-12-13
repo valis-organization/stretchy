@@ -53,6 +53,8 @@ fun ExecuteTrainingScreen(
         }
     }
 
+    BackHandler(enabled = state == ExecuteTrainingUiState.SavingCompletion) {}
+
     LaunchedEffect(viewModel, soundPlayer) {
         viewModel.soundEvents.collect { consumeSoundEvents(it, scope, soundPlayer, context) }
     }
@@ -67,7 +69,11 @@ fun ExecuteTrainingScreen(
             verticalArrangement = Arrangement.Center
         ) {
             when (val current = state) {
-                ExecuteTrainingUiState.Loading -> CircularProgressIndicator()
+                ExecuteTrainingUiState.Loading, ExecuteTrainingUiState.SavingCompletion -> CircularProgressIndicator()
+                ExecuteTrainingUiState.CompletionSaveError -> {
+                    Text("Couldn't save this completion.", textAlign = TextAlign.Center)
+                    Button(onClick = viewModel::retryCompletion) { Text("Retry") }
+                }
                 ExecuteTrainingUiState.Error -> {
                     Text("This routine could not be opened.", textAlign = TextAlign.Center)
                     TextButton(onClick = { navController.popBackStack() }) { Text("Back") }

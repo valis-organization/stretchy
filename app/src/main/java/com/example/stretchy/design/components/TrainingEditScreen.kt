@@ -1,23 +1,36 @@
 package com.example.stretchy.design.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.stretchy.ui.screen.ExerciseWidget
+import com.example.stretchy.ui.screen.ExerciseBreakPanel
 import com.example.stretchy.ui.screen.ExerciseWidgetState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,32 +41,24 @@ fun TrainingEditScreen(
     exercises: List<ExerciseWidgetState> = emptyList(),
     onBackClick: () -> Unit = {},
     onTrainingNameEdit: (String) -> Unit = { _ -> },
-    onExerciseStateChange: (Int, ExerciseWidgetState) -> Unit = { _, _ -> },
+    onExerciseStateChange: (String, ExerciseWidgetState) -> Unit = { _, _ -> },
     onAddExercise: () -> Unit = {},
-    onDeleteExercise: (Int) -> Unit = { _ -> },
-    onEditExerciseName: (Int) -> Unit = { _ -> },
+    onDeleteExercise: (String) -> Unit = { _ -> },
     onSave: () -> Unit = {},
     canSave: Boolean = true,
-    isEditing: Boolean = false
+    isEditing: Boolean = false,
+    isSaving: Boolean = false
 ) {
     val exerciseCount = exercises.size
-    val breakCount = exercises.count { it.breakTimeSeconds > 0 }
+    val breakCount = exercises.dropLast(1).count { it.breakTimeSeconds != null }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = if (isEditing) "Editing Training" else "Create Training",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
+                title = { EditableName(trainingName, "Training name", onTrainingNameEdit, enabled = !isSaving) },
+                expandedHeight = 48.dp,
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(onClick = onBackClick, enabled = !isSaving) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
@@ -79,7 +84,7 @@ fun TrainingEditScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            if (!isSaving) FloatingActionButton(
                 onClick = onAddExercise,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -99,20 +104,8 @@ fun TrainingEditScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Training Name Section
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = trainingName,
-                    onValueChange = { newName -> onTrainingNameEdit(newName) },
-                    label = { Text("Training Name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-            }
-
             // Exercise Summary
             item {
                 Text(
@@ -125,19 +118,18 @@ fun TrainingEditScreen(
             }
 
             // Exercise List
-            itemsIndexed(exercises) { index, exercise ->
+            itemsIndexed(exercises, key = { _, exercise -> exercise.rowKey }) { index, exercise ->
                 ExerciseWidget(
                     state = exercise,
-                    onStateChange = { newState ->
-                        onExerciseStateChange(index, newState)
-                    },
-                    onDelete = if (exercises.size > 1) {
-                        { onDeleteExercise(index) }
-                    } else null, // Don't allow deletion if it's the last exercise
-                    onEditName = { onEditExerciseName(index) },
+                    onStateChange = { onExerciseStateChange(exercise.rowKey, it) },
+                    onDelete = { onDeleteExercise(exercise.rowKey) },
+                    enabled = !isSaving,
                     numberCircleSize = 18.5.dp,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (index < exercises.lastIndex) {
+                    ExerciseBreakPanel(exercise, enabled = !isSaving) { onExerciseStateChange(exercise.rowKey, it) }
+                }
             }
 
             // Bottom padding for FAB
@@ -145,6 +137,64 @@ fun TrainingEditScreen(
                 Spacer(modifier = Modifier.height(80.dp))
             }
         }
+    }
+}
+
+@Composable
+internal fun EditableName(
+    name: String,
+    hint: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium
+) {
+    var editing by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val color = MaterialTheme.colorScheme.onSurface
+    val placeholder = MaterialTheme.colorScheme.onSurfaceVariant
+    if (editing && enabled) {
+        BasicTextField(
+            value = name,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = style.copy(color = color),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }),
+            modifier = modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
+                if (it.isFocused) hadFocus = true
+                else if (hadFocus) editing = false
+            },
+            decorationBox = { field ->
+                Box {
+                    if (name.isBlank()) Text(hint, style = style, color = placeholder)
+                    field()
+                }
+            }
+        )
+        LaunchedEffect(Unit) {
+            requester.requestFocus()
+            keyboard?.show()
+        }
+    } else {
+        Text(
+            text = name.ifBlank { hint },
+            modifier = modifier.fillMaxWidth().clickable(enabled = enabled) {
+                hadFocus = false
+                editing = true
+            }.padding(vertical = 8.dp),
+            color = if (name.isBlank()) placeholder else color,
+            style = style,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -160,7 +210,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 30f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 10,
-                customBreakTimeSeconds = 10f,
                 isBreakExpanded = false,
                 isExpanded = false,
                 accentColor = Color(0xFF4CAF50)
@@ -172,7 +221,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 45f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 15,
-                customBreakTimeSeconds = 15f,
                 isBreakExpanded = false,
                 isExpanded = false,
                 accentColor = Color(0xFF66BB6A)
@@ -184,7 +232,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 60f,
                 isTimelessExercise = true,
                 breakTimeSeconds = 0,
-                customBreakTimeSeconds = 0f,
                 isBreakExpanded = false,
                 isExpanded = false,
                 accentColor = Color(0xFF81C784)
@@ -196,7 +243,6 @@ fun TrainingEditScreenPreview() {
                 customTimeSeconds = 60f,
                 isTimelessExercise = false,
                 breakTimeSeconds = 10,
-                customBreakTimeSeconds = 10f,
                 isBreakExpanded = false,
                 isExpanded = false,
                 accentColor = Color(0xFF4CAF50)

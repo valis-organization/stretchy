@@ -3,6 +3,10 @@ package com.example.stretchy.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.stretchy.database.dao.TrainingCompletionDao
+import com.example.stretchy.database.entity.TrainingCompletion
 import com.example.stretchy.database.converter.TrainingTypeConverter
 import com.example.stretchy.database.converter.WorkoutTypeConverter
 import com.example.stretchy.database.dao.TrainingDao
@@ -12,8 +16,8 @@ import com.example.stretchy.database.entity.TrainingStepEntity
 import com.example.stretchy.database.entity.WorkoutEntity
 
 @Database(
-    entities = [TrainingEntity::class, TrainingStepEntity::class, WorkoutEntity::class],
-    version = 6,
+    entities = [TrainingEntity::class, TrainingStepEntity::class, WorkoutEntity::class, TrainingCompletion::class],
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(TrainingTypeConverter::class, WorkoutTypeConverter::class)
@@ -21,7 +25,25 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trainingDao(): TrainingDao
     abstract fun workoutDao(): WorkoutDao
 
+    abstract fun trainingCompletionDao(): TrainingCompletionDao
+
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE training_completion (
+                        playbackId TEXT NOT NULL PRIMARY KEY,
+                        trainingId INTEGER NOT NULL,
+                        trainingName TEXT NOT NULL,
+                        trainingType TEXT NOT NULL,
+                        completedAtMillis INTEGER NOT NULL,
+                        localDate TEXT NOT NULL,
+                        zoneId TEXT NOT NULL
+                    )
+                """.trimIndent())
+            }
+        }
+
         const val NAME = "stretchydb"
     }
 }

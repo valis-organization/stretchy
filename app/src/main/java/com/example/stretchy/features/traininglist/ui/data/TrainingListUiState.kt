@@ -12,7 +12,8 @@ data class Training(
     val name: String,
     val numberOfExercises: Int,
     val timeInSeconds: Int,
-    val type: Type
+    val type: Type,
+    val finished: Boolean = true
 ) {
     enum class Type {
         STRETCH,

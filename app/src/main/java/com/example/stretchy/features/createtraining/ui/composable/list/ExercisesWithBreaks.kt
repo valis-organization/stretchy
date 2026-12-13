@@ -1,6 +1,7 @@
 package com.example.stretchy.features.createtraining.ui.composable.list
 
 import com.example.stretchy.features.createtraining.ui.data.Exercise
+import java.util.UUID
 
 
 data class ExercisesWithBreaks(
@@ -8,5 +9,6 @@ data class ExercisesWithBreaks(
     val exercise: Exercise,
     var nextBreakDuration: Int?,
     var isExpanded: Boolean,
-    val isBreakExpanded: Boolean = false
+    val isBreakExpanded: Boolean = false,
+    val rowKey: String = UUID.randomUUID().toString()
 )

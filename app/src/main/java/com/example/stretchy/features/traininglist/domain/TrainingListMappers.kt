@@ -13,7 +13,8 @@ fun TrainingWithActivity.toTraining(): Training {
         this.name,
         this.activities.getExercisesCount(),
         calculateTrainingDuration(activities),
-        this.trainingType.toTrainingType()
+        this.trainingType.toTrainingType(),
+        finished = finished
     )
 }
 

@@ -71,7 +71,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                     val trainingDomain = fetchTrainingDomainUseCase(trainingId)
 
                     with(trainingDomain) {
-                        val exerciseList = exercisesWithBreaks.map { it.toUI() }
+                        val exerciseList = exercisesWithBreaks.toUI()
                         val loadedTraining = CreateTrainingUiState.Success(
                             trainingId,
                             true,
@@ -92,47 +92,37 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                 }
             }
         } else {
-            viewModelScope.launch(Dispatchers.IO) {
-                _uiState.emit(
-                    CreateTrainingUiState.Success(
-                        trainingId,
-                        false,
-                        "",
-                        emptyList(),
-                        trainingType,
-                        false,
-                        saveButtonCanBeClicked = false,
-                        isAutomaticBreakButtonClicked = true
-                    )
-                )
-            }
+            val empty = CreateTrainingUiState.Success(null, false, "", emptyList(), trainingType,
+                isAutomaticBreakButtonClicked = true)
+            originalTraining = empty
+            _uiState.value = empty
         }
     }
 
-    fun editTraining(trainingId: Long, exerciseList: List<ExercisesWithBreaks>) {
-        val stateSuccess = _uiState.value as CreateTrainingUiState.Success
-        viewModelScope.launch {
-            val success = (_uiState.value as? CreateTrainingUiState.Success)
-            if (success != null) {
-                try {
-                    // ✅ USE UI-DOMAIN MAPPER
-                    val domainTraining = UIDomainMapper.createDomainFromUI(
-                        trainingId = trainingId,
-                        trainingName = stateSuccess.currentName,
-                        exercisesWithBreaks = exerciseList,
-                        trainingType = trainingType
-                    )
+    fun saveTraining(finished: Boolean) {
+        val state = _uiState.value as? CreateTrainingUiState.Success ?: return
+        if (state.isSaving || (finished && !state.saveButtonCanBeClicked)) return
+        if (!finished && !state.isTrainingChanged) {
+            _uiState.value = CreateTrainingUiState.Exit
+            return
+        }
 
-                    // ✅ USE DOMAIN USE CASE
-                    editTrainingDomainUseCase(trainingId, domainTraining)
-                    _uiState.emit(CreateTrainingUiState.Done)
-                } catch (ex: Exception) {
-                    _uiState.emit(
-                        CreateTrainingUiState.Error(
-                            CreateTrainingUiState.Error.Reason.Unknown(ex)
-                        )
-                    )
-                }
+        _uiState.value = state.copy(isSaving = true, saveError = null)
+        viewModelScope.launch {
+            try {
+                val training = UIDomainMapper.createDomainFromUI(
+                    trainingId = state.trainingId,
+                    trainingName = state.currentName,
+                    exercisesWithBreaks = state.exercisesWithBreaks,
+                    trainingType = state.trainingType
+                ).copy(isFinished = finished)
+                if (state.trainingId == null) createTrainingDomainUseCase(training)
+                else editTrainingDomainUseCase(state.trainingId, training)
+                _uiState.value = CreateTrainingUiState.Done
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.value = state.copy(saveError = "Couldn't save this routine. Try again.")
             }
         }
     }
@@ -152,45 +142,26 @@ class CreateOrEditTrainingViewModel @Inject constructor(
         name: String,
         exercises: List<ExercisesWithBreaks>
     ) {
+        if (state.isSaving) return
         val original = originalTraining
         _uiState.value = state.copy(
             currentName = name,
             exercisesWithBreaks = exercises,
             saveButtonCanBeClicked = isCreateTrainingButtonVisible(name, exercises),
             isTrainingChanged = original == null || original.currentName != name ||
-                original.exercisesWithBreaks != exercises.map {
-                    it.copy(isExpanded = false, isBreakExpanded = false)
-                }
+                original.exercisesWithBreaks.map { it.toDomain() } != exercises.map { it.toDomain() }
         )
     }
 
     fun createTraining(exerciseList: List<ExercisesWithBreaks>) {
-        val stateSuccess = _uiState.value as CreateTrainingUiState.Success
-        viewModelScope.launch {
-            if (stateSuccess.currentName == "") {
-                _uiState.emit(CreateTrainingUiState.Error(CreateTrainingUiState.Error.Reason.MissingTrainingName))
-            } else {
-                try {
-                    // ✅ USE UI-DOMAIN MAPPER
-                    val domainTraining = UIDomainMapper.createDomainFromUI(
-                        trainingId = null,
-                        trainingName = stateSuccess.currentName,
-                        exercisesWithBreaks = exerciseList,
-                        trainingType = trainingType
-                    )
+        setExercises(exerciseList)
+        saveTraining(finished = true)
+    }
 
-                    // ✅ USE DOMAIN USE CASE
-                    createTrainingDomainUseCase(domainTraining)
-                    _uiState.emit(CreateTrainingUiState.Done)
-                } catch (ex: Exception) {
-                    _uiState.emit(
-                        CreateTrainingUiState.Error(
-                            CreateTrainingUiState.Error.Reason.Unknown(ex)
-                        )
-                    )
-                }
-            }
-        }
+    fun editTraining(trainingId: Long, exerciseList: List<ExercisesWithBreaks>) {
+        if (trainingId != this.trainingId) return
+        setExercises(exerciseList)
+        saveTraining(finished = true)
     }
 
     fun enableAutoBreaks() {
@@ -237,7 +208,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                 )
 
                 // Convert back to UI model
-                currentExercises[exerciseIndex] = updatedExercise.toUI(exerciseIndex)
+                currentExercises[exerciseIndex] = updatedExercise.toUI(exerciseIndex).copy(rowKey = currentExercises[exerciseIndex].rowKey)
 
                 // Update UI state
                 _uiState.value = currentState.copy(
@@ -270,7 +241,7 @@ class CreateOrEditTrainingViewModel @Inject constructor(
                 val exerciseWithBreak = breakManagementUseCase.applyAutomaticBreak(exercise, autoBreakDuration)
 
                 // Convert back to UI model
-                currentExercises[exerciseIndex] = exerciseWithBreak.toUI(exerciseIndex)
+                currentExercises[exerciseIndex] = exerciseWithBreak.toUI(exerciseIndex).copy(rowKey = currentExercises[exerciseIndex].rowKey)
 
                 _uiState.value = currentState.copy(
                     exercisesWithBreaks = currentExercises,

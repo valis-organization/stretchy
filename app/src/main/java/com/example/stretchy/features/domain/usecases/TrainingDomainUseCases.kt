@@ -24,7 +24,7 @@ import com.example.stretchy.repository.Repository
  */
 class CreateTrainingDomainUseCase(private val repository: Repository) {
     suspend operator fun invoke(training: TrainingDomain) {
-        require(training.isValid()) { "Training is not valid: ${training.name}" }
+        require(!training.isFinished || training.isValid()) { "Training is not valid: ${training.name}" }
 
         val repositoryModel = training.toRepositoryModel()
         repository.addTrainingWithActivities(repositoryModel)
@@ -38,7 +38,7 @@ class CreateTrainingDomainUseCase(private val repository: Repository) {
 class EditTrainingDomainUseCase(private val repository: Repository) {
     suspend operator fun invoke(trainingId: Long, editedTraining: TrainingDomain) {
         require(trainingId >= 0) { "Invalid training ID: $trainingId" }
-        require(editedTraining.isValid()) { "Edited training is not valid: ${editedTraining.name}" }
+        require(!editedTraining.isFinished || editedTraining.isValid()) { "Edited training is not valid: ${editedTraining.name}" }
 
         val repositoryModel = editedTraining.toRepositoryModel()
         repository.editTrainingWithActivities(trainingId, repositoryModel)

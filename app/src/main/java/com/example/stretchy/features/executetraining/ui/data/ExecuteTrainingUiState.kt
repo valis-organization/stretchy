@@ -6,6 +6,8 @@ import com.example.stretchy.repository.Activity
 
 sealed interface ExecuteTrainingUiState {
     data object Loading : ExecuteTrainingUiState
+    data object SavingCompletion : ExecuteTrainingUiState
+    data object CompletionSaveError : ExecuteTrainingUiState
     data object Error : ExecuteTrainingUiState
 
     data class Active(

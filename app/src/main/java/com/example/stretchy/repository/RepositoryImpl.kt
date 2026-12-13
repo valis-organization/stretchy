@@ -16,8 +16,11 @@ class RepositoryImpl(private val db: AppDatabase) : Repository {
 
     override suspend fun addTrainingWithActivities(training: TrainingWithActivity) {
         transaction {
-            require(training.activities.isNotEmpty())
-            val id = (trainings.maxId() ?: -1L) + 1
+            require(!training.finished || training.activities.isNotEmpty())
+            val id = maxOf(
+                trainings.maxId() ?: -1L,
+                db.trainingCompletionDao().maxTrainingId() ?: -1L
+            ) + 1
             trainings.add(training.toEntity(id))
             trainings.addSteps(training.toSteps(id))
         }
@@ -25,7 +28,7 @@ class RepositoryImpl(private val db: AppDatabase) : Repository {
 
     override suspend fun editTrainingWithActivities(trainingId: Long, editedTraining: TrainingWithActivity) {
         transaction {
-            require(editedTraining.activities.isNotEmpty())
+            require(!editedTraining.finished || editedTraining.activities.isNotEmpty())
             requireNotNull(trainings.getById(trainingId)) { "Training $trainingId not found" }
             val previousWorkouts = trainings.workoutIds(trainingId).distinct()
             val steps = editedTraining.toSteps(trainingId)

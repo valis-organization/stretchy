@@ -16,7 +16,9 @@ sealed class CreateTrainingUiState(
         val trainingType: TrainingType,
         override val isTrainingChanged: Boolean = false,
         override val saveButtonCanBeClicked: Boolean = false,
-        override val isAutomaticBreakButtonClicked: Boolean = false
+        override val isAutomaticBreakButtonClicked: Boolean = false,
+        val isSaving: Boolean = false,
+        val saveError: String? = null
     ) : CreateTrainingUiState(saveButtonCanBeClicked, isTrainingChanged,isAutomaticBreakButtonClicked)
 
     data class Error(val reason: Reason) : CreateTrainingUiState(false, false, false) {
@@ -28,6 +30,8 @@ sealed class CreateTrainingUiState(
     }
 
     object Init : CreateTrainingUiState(false, false, false)
+
+    object Exit : CreateTrainingUiState(false, false, false)
 
     object Done : CreateTrainingUiState(true, true, false)
 }
