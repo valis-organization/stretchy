@@ -28,9 +28,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import com.example.stretchy.design.components.LocalDesignColors
 import com.example.stretchy.design.components.StretchingTheme
 import com.example.stretchy.design.components.EditableName
 import com.example.stretchy.design.components.SwipeToDelete
+
+private val timeChipSpacing = 6.dp
 
 // Compact exercise widget state
 data class ExerciseWidgetState(
@@ -64,7 +67,7 @@ private fun TimeSelectionWidget(
         Row(verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(timeChipSpacing),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 availableTimes.forEach { time ->
@@ -227,7 +230,7 @@ internal fun ExerciseBreakPanel(
     cardModifier: Modifier = Modifier
 ) {
     val duration = state.breakTimeSeconds
-    val blue = Color(0xFF1976D2)
+    val breakAccent = LocalDesignColors.current.breakAccent
     Column(
         Modifier.fillMaxWidth().animateContentSize().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -242,18 +245,18 @@ internal fun ExerciseBreakPanel(
                     Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(timeChipSpacing),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(timeChipSpacing)
                         ) {
                             state.availableBreakTimes.forEach { time ->
                                 TimeChip(
                                     isSelected = duration == time,
                                     onClick = { onStateChange(state.copy(breakTimeSeconds = time)) },
-                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                    selectedBackground = breakAccent,
                                     enabled = enabled,
                                     time = time,
                                     selectable = true
@@ -263,7 +266,7 @@ internal fun ExerciseBreakPanel(
                         TimeChip(
                             isSelected = duration == null,
                             onClick = { onStateChange(state.copy(breakTimeSeconds = null)) },
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            selectedBackground = breakAccent,
                             enabled = enabled,
                             selectable = true,
                             icon = { BreakCup(true, it, "No break", iconSize = 16.dp) }
@@ -272,7 +275,7 @@ internal fun ExerciseBreakPanel(
                     DurationSlider(
                         seconds = duration?.toFloat() ?: 1f,
                         onValueChange = { onStateChange(state.copy(breakTimeSeconds = it.toInt())) },
-                        accentColor = blue,
+                        accentColor = breakAccent,
                         enabled = enabled
                     )
                     Spacer(Modifier.height(2.dp))
@@ -286,14 +289,14 @@ internal fun ExerciseBreakPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BreakCup(duration == null, blue, when (duration) {
+                BreakCup(duration == null, breakAccent, when (duration) {
                     null -> "No break"
                     0 -> "Break, resume manually"
                     else -> "Timed break"
                 })
                 when {
-                    duration == 0 -> Text("Manual", color = blue, style = MaterialTheme.typography.labelMedium)
-                    duration != null -> Text("${duration}s", color = blue, style = MaterialTheme.typography.labelMedium)
+                    duration == 0 -> Text("Manual", color = breakAccent, style = MaterialTheme.typography.labelMedium)
+                    duration != null -> Text("${duration}s", color = breakAccent, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -326,6 +329,7 @@ private fun TimeChip(
     isIcon: Boolean = false,
     enabled: Boolean = true,
     selectable: Boolean = false,
+    selectedBackground: Color? = null,
     icon: (@Composable (Color) -> Unit)? = null
 ) {
     // slightly darker primary for stronger selected visual
@@ -338,7 +342,7 @@ private fun TimeChip(
         primary.alpha
     )
 
-    val bg = if (isSelected) darkerPrimary else MaterialTheme.colorScheme.surfaceVariant
+    val bg = if (isSelected) selectedBackground ?: darkerPrimary else MaterialTheme.colorScheme.surfaceVariant
     val contentColor = if (isSelected) {
         if (bg.luminance() < 0.5f) Color.White else Color.Black
     } else MaterialTheme.colorScheme.onSurfaceVariant

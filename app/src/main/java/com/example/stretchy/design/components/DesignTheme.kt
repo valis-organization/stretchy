@@ -22,7 +22,8 @@ class DesignColors(
     val metricTextSecondary: Color,
     val backgroundDark: Color, // Very dark color for gradient backgrounds
     val bottomBarBackground: Color,
-    val floatingButtonBackground: Color
+    val floatingButtonBackground: Color,
+    val breakAccent: Color = Color(0xFF1976D2)
 ) {
     val accentGradient: List<Color> get() = listOf(accentStart, accentEnd)
     val backgroundGradient: List<Color> get() = listOf(backgroundDark, accentStart.copy(alpha = 0.3f))

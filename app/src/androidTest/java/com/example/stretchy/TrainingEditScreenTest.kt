@@ -104,23 +104,25 @@ class TrainingEditScreenTest {
             it.assertIsDisplayed().assertIsNotSelected().fetchSemanticsNode().boundsInRoot.center
         }
         assertTrue(centers.zipWithNext().all { (left, right) -> left.x < right.x && left.y == right.y })
+        val chipIntervals = centers.zipWithNext { left, right -> right.x - left.x }
+        assertTrue(chipIntervals.max() - chipIntervals.min() <= 1f)
 
         val selectedPreset = compose.onNodeWithText("15s")
         selectedPreset.performClick()
         selectedPreset.assertIsSelected()
         val preset = selectedPreset.captureToImage().toPixelMap()
-        val green = preset[preset.width / 2, preset.height / 4]
-        assertTrue(green.green > green.red && green.green > green.blue)
+        val blue = preset[preset.width / 2, preset.height / 8]
+        assertTrue(blue.blue > blue.red && blue.blue > blue.green)
 
         noBreak.performClick()
         selectedPreset.assertIsNotSelected()
         noBreak.assertIsSelected()
         val cup = noBreak.captureToImage().toPixelMap()
-        val cupGreen = cup[cup.width / 2, cup.height / 4]
+        val cupBlue = cup[cup.width / 2, cup.height / 8]
         val channelTolerance = 1.01f / 255f
-        assertEquals(green.red, cupGreen.red, channelTolerance)
-        assertEquals(green.green, cupGreen.green, channelTolerance)
-        assertEquals(green.blue, cupGreen.blue, channelTolerance)
+        assertEquals(blue.red, cupBlue.red, channelTolerance)
+        assertEquals(blue.green, cupBlue.green, channelTolerance)
+        assertEquals(blue.blue, cupBlue.blue, channelTolerance)
         assertFirstBreakOpen()
 
         for (seconds in listOf(37f, 1f)) {
